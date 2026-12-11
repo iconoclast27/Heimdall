@@ -128,3 +128,12 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# Agent-local memory layer — untracked by design (Dan, 2026-11-18). Not canon:
+# durable facts live in tracked docs.
+AGENTS.md
+docs/AGENTS/
+
+# OpenCode V2 local permission config — untracked by design; rules proposed by the
+# executor, Dan's word owed before this becomes tracked law.
+opencode.jsonc

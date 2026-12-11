@@ -1,0 +1,24 @@
+{
+  "name": "heimdall",
+  "version": "0.1.0-test.1",
+  "description": "Heimdall \u2014 Document conversion plugin for Obsidian (PDF/image \u2192 text)",
+  "main": "main.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "builtin-modules": "latest",
+    "esbuild": "latest",
+    "obsidian": "latest",
+    "tslib": "latest",
+    "tsx": "^4.23.15",
+    "typescript": "latest"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}
