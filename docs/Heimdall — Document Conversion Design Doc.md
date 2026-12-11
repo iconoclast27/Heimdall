@@ -272,6 +272,26 @@ Sequencing note: unlike Bragi (TTS first, capture later), Heimdall's risk is fro
 
 ---
 
+## Dated design update 2026-12-11 — details graduated from the Blueprint (rulings: `decisions/adr-01.md`)
+
+Per the two-document law (Blueprint §0): design details graduate from the blueprint into this doc as
+dated law. Ruled 2026-12-11 by Dan's act; rulings ride `adr-01`, working form stays in the blueprint:
+
+- **Fixture-chain prefix: `hd-fNN`** (from Blueprint §11). Heimdall's test chain numbers `hd-f01, hd-f02, …`;
+  one organ one prefix; the chain of record enters `package.json` as the `&&`-joined `fixtures` script at
+  the first fixture's landing.
+- **Queue persistence location** (from Blueprint §8): job state rides `.obsidian/plugins/heimdall/queue.json`
+  in the plugin's own directory — never a vault note (Muninn must not index machine bookkeeping), never
+  plugin `data.json`.
+- **External tier protocol** (from Blueprint §4.4): OpenAI-compatible standard endpoints ship; server-native
+  dialects stay unopened unless something arises — deferred conditionally, not closed forever.
+- **Shipped languages: English only** (from Blueprint §10): `eng-fast` + `eng-best` dual-role is the shipped
+  install (~16 MB packs); no other packs vendored; missing languages read "not installed," never "broken."
+- **No v1 hotkeys** (from Blueprint §9): the palette and context menus are the complete surface set;
+  "Strip confidence marks from note" carries an optional user-bindable slot, default unset.
+
+---
+
 ## Appendix A: Existing Stack Alignment
 
 Local inference hosts already on the desk — Ollama, Strata (local, non-Ollama), Kokoro/whisper servers (Bragi's) — all unified by the OpenAI protocol as the *local interop standard*. Corpus alignment: scanned English records, mostly pure scans — eng fast+best dual-role is the load-bearing floor, the English-light install (~16 MB packs) is the recommended default, and CJK-sized packs exist only for whoever brings that appetite.
