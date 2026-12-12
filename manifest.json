@@ -1,0 +1,11 @@
+{
+    "id": "heimdall",
+    "name": "Heimdall",
+    "version": "0.1.0-test.1",
+    "minAppVersion": "0.15.0",
+    "description": "Document conversion for Obsidian — PDF/image to text notes, local-first.",
+    "author": "iconoclast27",
+    "authorUrl": "",
+    "fundingUrl": "",
+    "isDesktopOnly": false
+}

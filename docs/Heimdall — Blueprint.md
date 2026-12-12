@@ -219,7 +219,7 @@ Every page: page#, class, route, engines tried (with escalations), medianConf, w
 
 - **State file:** one JSON per job under the plugin's own directory — `.obsidian/plugins/heimdall/queue.json` (array of `Job`). **Location ruled 2026-12-11 (adr-01 item 2):** plugin dir — not `data.json`, not a vault note (vault notes would enter Muninn's index and pollute it).
 - **Checkpoint law:** a `PageResult` is appended to `pagesDone` the moment the page completes; a crash mid-run loses exactly the in-flight page. Resume reads state, skips `pagesDone`, continues.
-- **Resume:** "Resume pending conversions" re-queues `pending`/`failed`/`cancelled` jobs; failed items persist visibly with reason (design §7).
+- **Resume:** "Resume pending conversions" re-queues `pending`/`failed`/`cancelled` jobs; failed items persist visibly with reason (design §7). **Dated conform 2026-12-12 (hd-f02 pin):** a persisted `"running"` job is *interrupted* — the plugin is single-process, so no job can be running while the plugin isn't; the resume set is every non-`done` job.
 - **Cancel:** user-cancellable; state written before cancel completes so partial work survives.
 - **Assembly on completion:** note written only when all pages done; partial jobs never write partial notes (provenance would lie).
 - **Prune:** done jobs' state removed after the note is written; errors kept until resolved or dismissed.
@@ -243,32 +243,32 @@ Every page: page#, class, route, engines tried (with escalations), medianConf, w
 
 - **Prefix ruled 2026-12-11 (adr-01 item 1):** Heimdall's chain is **`hd-fNN`** — one organ one prefix (`H-` stays Huginn's, `b-` stays Bragi's, `M-` stays Muninn's).
 - Chain-of-record: when the first fixture lands, `package.json` gains `"fixtures": "tsx src/fixtures/hd-f01.ts && …"` — the chain string is the record, `&&` short-circuits at first RED; `npm run typecheck` stays separate (an earned red is a runtime verdict line + exit 1; a type-level error is not a red).
-- Planned seams (numbers assigned at landing order; a moved fixture is RE-ANCHORED at its number, never retired in place; every first-green guard gets written justification):
+- Planned seams — **renumbered 2026-12-12 to landing order** (queue moved ahead of triage/naming at M0; re-anchoring law honored, nothing retired):
 
 | planned | seam | milestone |
 |---|---|---|
-| hd-f01 | settings: defaults, per-field degrade, round-trip | M0 |
-| hd-f02 | triage: text-layer trust + gibberish verification on synthetic layers | M1 |
-| hd-f03 | output naming, conflict policy, provenance frontmatter shape | M1 |
-| hd-f04 | rasterize: `scaleFor` + DPI selection per engine class (pure) | M2 |
-| hd-f05 | preprocess: deskew estimate + grayscale on synthetic pixel arrays; neural profile hands-off | M2 |
-| hd-f06 | dispatch: classifier classes + fitness-table routing incl. VLM veto >400 words | M2 |
-| hd-f07 | escalation: medianConf rung-up + escalation recording | M2 |
-| hd-f08 | tesseract adapter: call-config resolution, lang paths, pack validation | M2 |
-| hd-f09 | postprocess: dehyphen, ligature, `==` marking, strip | M2 |
-| hd-f10 | queue: checkpoint append, resume-skip, cancel-bounds (one page lost) | M2 |
+| hd-f01 | settings: defaults, per-field degrade, round-trip | M0 **LANDED** |
+| hd-f02 | queue: checkpoint append, resume-skip, cancel-bounds, corrupt-state degrade | M0 **LANDED** |
+| hd-f03 | triage: text-layer trust + gibberish verification; format sniff + HEIC named | M0 **LANDED** |
+| hd-f04 | output naming, conflict policy, provenance frontmatter shape | M1 |
+| hd-f05 | rasterize: `scaleFor` + DPI selection per engine class (pure) | M2 |
+| hd-f06 | preprocess: deskew estimate + grayscale on synthetic pixel arrays; neural profile hands-off | M2 |
+| hd-f07 | dispatch: classifier classes + fitness-table routing incl. VLM veto >400 words | M2 |
+| hd-f08 | escalation: medianConf rung-up + escalation recording | M2 |
+| hd-f09 | tesseract adapter: call-config resolution, lang paths, pack validation | M2 |
+| hd-f10 | postprocess: dehyphen, ligature, `==` marking, strip | M2 |
 | hd-f11 | VLM adapter: `buildChatRequest` shape + verbatim prompt + health probe split | M3 |
 | hd-f12 | failover ladder: down-the-ladder on unreachable/deadline | M3 |
 | hd-f13 | image harvest position-sort + embed interleaving | M4 |
 | hd-f14 | VLM sanity check: length-vs-ink lie catch + re-route | M5 |
 
-Note: pdfjs itself is not fixture-bound at extraction (needs real PDF bytes); the fixture seam for the text path is triage trust + assembly (§hd-f02/hd-f03). Real-OCR behavior is proven by the installed-plugin smoke, not by fixtures — same posture as Bragi's external tiers.
+Note: pdfjs itself is not fixture-bound at extraction (needs real PDF bytes); the fixture seam for the text path is triage trust (`hd-f03`) + assembly (`hd-f04`). Real-OCR behavior is proven by the installed-plugin smoke, not by fixtures — same posture as Bragi's external tiers.
 
 ## 12. Milestones → legs → acceptance
 
-- **M0 — Skeleton** *(current scaffold + legs, once authorized)*: settings (§3, hd-f01), queue state schema + persistence + checkpoint append (§8, hd-f10 shape lands here in skeleton form if ruled "day one"), pdfjs integration + triage (§4.1, §6.1). **Acceptance:** typecheck exit 0; plugin loads; queue file survives plugin restart.
-- **M1 — Born-digital reads** *(first shippable)*: pdfjs path end-to-end, font-derived headings, provenance, destinations + conflict policy (hd-f02, hd-f03). **Acceptance:** real born-digital PDF → note with frontmatter, zero models touched.
-- **M2 — The floor sees** *(corpus heart)*: rasterize, tesseract profiles, dual-role eng, dispatch v1 + escalation, postprocess + `==` marking + strip, conversion log, queue resume proven by killing jobs mid-run (hd-f04–hd-f10). **Acceptance:** right-click scanned PDF → vetted note, highlighted suspicions, log complete, resume loses ≤1 page.
+- **M0 — LANDED 2026-12-12** (Dan's proceed act 2026-12-11): settings (§3, `hd-f01`), queue state + persistence + checkpoint append (§8, `hd-f02` — the day-one ruled form), pdfjs integration (pinned `pdfjs-dist` 6.5.438, blob-URL worker; worker-text plugin proven by scratch bundle, 1.7 MB engine bundle, errors 0) + triage (§4.1/§6.1, `hd-f03`). Red-first: all three earned RED against the committed tree before their legs went green. **Machine line measured 2026-12-12:** `typecheck` exit 0; chain `hd-f01–hd-f03` 3 × GREEN exit 0. Plugin-load + queue-survival acceptance rides smoke HD-S1 (install smoke, owed to a test release).
+- **M1 — Born-digital reads** *(first shippable)*: pdfjs path end-to-end, font-derived headings, provenance, destinations + conflict policy (hd-f04). **Acceptance:** real born-digital PDF → note with frontmatter, zero models touched.
+- **M2 — The floor sees** *(corpus heart)*: rasterize, tesseract profiles, dual-role eng, dispatch v1 + escalation, postprocess + `==` marking + strip, conversion log, queue resume proven by killing jobs mid-run (hd-f05–hd-f10; queue mechanics already landed at M0). **Acceptance:** right-click scanned PDF → vetted note, highlighted suspicions, log complete, resume loses ≤1 page.
 - **M3 — External candidates**: VLM/OCR-server adapter, health/failover, per-page engine logging (hd-f11, hd-f12). **Acceptance:** with a live local endpoint, dense pages route server-first; endpoint down falls to floor without job loss.
 - **M4 — Mixed-PDF assembly**: XObject harvest, hash-named attachments, reading-order interleaving (hd-f13). **Acceptance:** mixed PDF → note with embeds in reading order, position-sort receipts in log.
 - **M5 — VLM dispatch (gated, exploratory)**: sparse/handwriting routing, verbatim prompt enforcement, sanity check (hd-f14). **Acceptance:** dense pages provably never route to VLM; a caught lie re-routes and logs.
