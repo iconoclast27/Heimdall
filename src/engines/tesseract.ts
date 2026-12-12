@@ -131,3 +131,47 @@ export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ in
 
     return { installed: true, downloaded };
 }
+
+// ── runtime worker bootstrap (unverified in repo; whole-shape smoke territory) ──────────
+// Option B: vendored worker + core + traineddata under the plugin dir. The browser worker
+// is spawned via a blob URL; tesseract.js loads the core/langs through it. Unverified in the
+// repo — fires only at the whole-shape smoke.
+
+export interface TessWorkerAssets {
+    workerText: string;
+    coreJsText: string;   // chosen core loader (.wasm.js) text
+    langs: string[];      // vendored lang ids
+}
+
+// Resolve the 4 vendored core pairs. The browser loader picks by SIMD/relaxed-SIMD/LSTM.
+export function chooseCore(simdSupport: boolean, relaxedSimdSupport: boolean, lstmOnly: boolean): string {
+    if (relaxedSimdSupport) return lstmOnly ? "tesseract-core-relaxedsimd-lstm.wasm.js" : "tesseract-core-relaxedsimd.wasm.js";
+    if (simdSupport) return lstmOnly ? "tesseract-core-simd-lstm.wasm.js" : "tesseract-core-simd.wasm.js";
+    return lstmOnly ? "tesseract-core-lstm.wasm.js" : "tesseract-core.wasm.js";
+}
+
+export async function loadWorkerAssets(
+    app: { vault: { configDir: string; adapter: { readBinary: (p: string) => Promise<ArrayBuffer> } } },
+    langId: TessName,
+    simdSupport: boolean,
+    relaxedSimdSupport: boolean,
+    lstmOnly: boolean,
+): Promise<TessWorkerAssets> {
+    const workerPath = `${pluginDir(app.vault.configDir)}/worker.min.js`;
+    const corePath = `${pluginDir(app.vault.configDir)}/core/${chooseCore(simdSupport, relaxedSimdSupport, lstmOnly)}`;
+    const workerText = await app.vault.adapter.readBinary(workerPath).then((buf) => new TextDecoder().decode(buf));
+    const coreJsText = await app.vault.adapter.readBinary(corePath).then((buf) => new TextDecoder().decode(buf));
+    return { workerText, coreJsText, langs: [langId] };
+}
+
+// Build the createWorker options (pure seam — no worker spawn; the spawn itself is the runtime leg).
+export function workerOptions(workerText: string, corePath: string, langs: string[], langPath: string, psm: Psm): Record<string, unknown> {
+    return {
+        workerBlobURL: true,
+        workerPath: workerText,     // blob URL of a wrapper that importScripts(workerPath)
+        corePath,                   // dir or file URL picked by the loader
+        langPath,
+        psm,
+        lang: langs,
+    };
+}

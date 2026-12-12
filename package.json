@@ -1,14 +1,14 @@
 {
   "name": "heimdall",
   "version": "0.1.0-test.1",
-  "description": "Heimdall — Document conversion plugin for Obsidian (PDF/image → text)",
+  "description": "Heimdall \u2014 Document conversion plugin for Obsidian (PDF/image \u2192 text)",
   "main": "main.js",
   "type": "module",
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "node esbuild.config.mjs production",
     "typecheck": "tsc --noEmit",
-    "fixtures": "tsx src/fixtures/hd-f01.ts && tsx src/fixtures/hd-f02.ts && tsx src/fixtures/hd-f03.ts && tsx src/fixtures/hd-f04.ts && tsx src/fixtures/hd-f05.ts && tsx src/fixtures/hd-f06.ts && tsx src/fixtures/hd-f07.ts && tsx src/fixtures/hd-f08.ts && tsx src/fixtures/hd-f09.ts && tsx src/fixtures/hd-f10.ts",
+    "fixtures": "tsx src/fixtures/hd-f01.ts && tsx src/fixtures/hd-f02.ts && tsx src/fixtures/hd-f03.ts && tsx src/fixtures/hd-f04.ts && tsx src/fixtures/hd-f05.ts && tsx src/fixtures/hd-f06.ts && tsx src/fixtures/hd-f07.ts && tsx src/fixtures/hd-f08.ts && tsx src/fixtures/hd-f09.ts && tsx src/fixtures/hd-f10.ts && tsx src/fixtures/hd-f11.ts && tsx src/fixtures/hd-f12.ts && tsx src/fixtures/hd-f13.ts && tsx src/fixtures/hd-f14.ts",
     "vendor": "node scripts/vendor.mjs"
   },
   "devDependencies": {

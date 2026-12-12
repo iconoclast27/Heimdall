@@ -25,3 +25,24 @@ export function renderLog(job: Job): string[] {
     if (job.error) lines.push(`error: ${job.error.reason} (page ${job.error.page ?? "document"})`);
     return lines;
 }
+
+// Per-page engine logging (Blueprint §7.6): page#, class, route (final engine),
+// engines tried (escalations ride here), medianConf, words, elapsed — one line per page.
+export function logLine(entry: LogEntry): string {
+    const engines = [...entry.engines];
+    return `p${entry.page} [${entry.contentClass}→${engines[engines.length - 1]}] tried=${engines.join("→")} conf=${entry.medianConf ?? "n/a"} words=${entry.words} elapsed=${entry.elapsedMs}ms`;
+}
+
+// Serialize a Job's pages into one LogEntry line each — the per-page record survives the job.
+export function jobLog(job: Job): string[] {
+    return job.pagesDone.map((page) =>
+        logLine({
+            page: page.page,
+            contentClass: "ambiguous" as ContentClass, // class resolved by dispatch; render keeps the engine/route
+            engines: [...page.escalations, page.engine],
+            medianConf: page.medianConf,
+            words: page.words,
+            elapsedMs: 0,
+        })
+    );
+}
