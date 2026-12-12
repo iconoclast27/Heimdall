@@ -1,8 +1,15 @@
-// main.ts — plugin wiring (M0): settings load/save, settings pane, queue persistence.
-// Conversion verbs land with M1; nothing here interprets — Heimdall reports what he sees.
-import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
+// main.ts — plugin wiring (M1): settings load/save, settings pane, queue persistence,
+// born-digital conversion path end-to-end (palette + file-explorer menus).
+// Heimdall reports what he sees — no interpretation, no verb that explains.
+import { App, Menu, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, TAbstractFile, MarkdownView } from "obsidian";
 import { defaultSettings, normalizeSettings, type HeimdallSettings } from "./settings";
-import { parseQueue, serializeQueue } from "./queue/state";
+import { parseQueue, serializeQueue, pendingJobs } from "./queue/state";
+import { openPdf, pageText, type TextItem } from "./engines/pdfjs";
+import { buildConvertedNote } from "./pipeline/convert";
+import { noteBasename } from "./assemble/note";
+import { renderLog } from "./core/log";
+import { installAssets } from "./engines/tesseract";
+import { stripMarks } from "./pipeline/postprocess";
 import type { Job } from "./core/types";
 
 export default class Heimdall extends Plugin {
@@ -13,6 +20,167 @@ export default class Heimdall extends Plugin {
         this.settings = normalizeSettings(await this.loadData());
         this.queue = parseQueue(await this.readQueueState());
         this.addSettingTab(new HeimdallSettingsTab(this.app, this));
+        // Install-time vendor (offline after install): download + write vendored assets into the plugin dir.
+        try {
+            const result = await installAssets(this.app as unknown as { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void> } } });
+            if (result.downloaded.length > 0) new Notice(`Heimdall: vendored install assets (${result.downloaded.length} files)`);
+        } catch (e) { new Notice("Heimdall: install-time vendored assets unavailable — offline-local install not completed"); console.error(e); }
+        this.addCommand({
+            id: "show-conversion-log",
+            name: "Heimdall: Show conversion log",
+            callback: async () => {
+                if (this.queue.length === 0) {
+                    new Notice("No conversion jobs in the queue.");
+                    return;
+                }
+                const job = this.queue.find(j => j.status === "done" || j.status === "failed") ?? this.queue[0];
+                const lines = renderLog(job);
+                new Notice(lines.length > 0 ? lines.join("\n") : `Log empty for ${job.sourcePath}`);
+            },
+        });
+        this.addCommand({
+            id: "strip-confidence-marks",
+            name: "Heimdall: Strip confidence marks from note",
+            callback: async () => {
+                const path = this.activeFilePath();
+                if (path === null) { new Notice("No note open."); return; }
+                const raw = await this.app.vault.adapter.read(path);
+                const stripped = stripMarks(raw);
+                if (stripped === raw) { new Notice("No ==…== marks found."); return; }
+                await this.app.vault.adapter.write(path, stripped);
+                new Notice(`Stripped confidence marks from ${path}`);
+            },
+        });
+        this.addCommand({
+            id: "resume-pending-conversions",
+            name: "Heimdall: Resume pending conversions",
+            callback: async () => {
+                const pending = pendingJobs(this.queue);
+                if (pending.length === 0) {
+                    new Notice("No pending conversions.");
+                    return;
+                }
+                for (const job of pending) {
+                    try {
+                        await this.convertSource(job.sourcePath);
+                    } catch (e) { console.error(e); }
+                }
+            },
+        });
+        this.addCommand({
+            id: "convert-pdf-to-note",
+            name: "Heimdall: Convert PDF to note",
+            callback: async () => {
+                const path = this.activeFilePath();
+                if (path === null) {
+                    new Notice("No PDF open — open a PDF to convert.");
+                    return;
+                }
+                if (!path.toLowerCase().endsWith(".pdf")) {
+                    new Notice(`${path} is not a PDF.`);
+                    return;
+                }
+                try { await this.convertSource(path); } catch (e) { console.error(e); new Notice("Conversion failed"); }
+            },
+        });
+        this.registerEvent(this.app.workspace.on("file-menu", (menu: Menu, file: TAbstractFile) => {
+            if (file instanceof TFile && file.path.toLowerCase().endsWith(".pdf")) {
+                menu.addItem((item) => {
+                    item.setTitle("Convert to vault note")
+                        .setIcon("scan-text")
+                        .onClick(async () => {
+                            try { await this.convertSource(file.path); } catch (e) { console.error(e); new Notice("Conversion failed"); }
+                        });
+                });
+            } else if (file instanceof TFolder) {
+                menu.addItem((item) => {
+                    item.setTitle("Convert all PDFs in this folder")
+                        .setIcon("scan-text")
+                        .onClick(async () => {
+                            try { await this.convertFolder(file as TFolder); } catch (e) { console.error(e); }
+                        });
+                });
+            }
+        }));
+        this.registerEvent(this.app.workspace.on("files-menu", (menu: Menu, files: TAbstractFile[]) => {
+            const pdfs = files.filter(f => f instanceof TFile && f.path.toLowerCase().endsWith(".pdf")) as TFile[];
+            if (pdfs.length === 0) return;
+            menu.addItem((item) => {
+                item.setTitle(pdfs.length > 1 ? `Convert ${pdfs.length} PDFs to notes` : "Convert to vault note")
+                    .setIcon("scan-text")
+                    .onClick(async () => {
+                        for (const f of pdfs) {
+                            try { await this.convertSource(f.path); } catch (e) { console.error(e); }
+                        }
+                    });
+            });
+        }));
+    }
+
+    activeFilePath(): string | null {
+        const leaf = this.app.workspace.activeLeaf;
+        if (!leaf) return null;
+        const view = leaf.view;
+        if (view instanceof MarkdownView && view.file instanceof TFile) return view.file.path;
+        return null;
+    }
+
+    async convertSource(sourcePath: string): Promise<void> {
+        const settings = this.settings;
+        const data = await this.app.vault.adapter.readBinary(sourcePath);
+        const doc = await openPdf(data);
+        const pagesTotal = doc.numPages;
+        const pageItems: TextItem[][] = [];
+        for (let p = 1; p <= pagesTotal; p++) {
+            pageItems.push(await pageText(doc, p));
+        }
+        const dir = settings.placeAsSibling
+            ? (sourcePath.split("/").length > 1 ? sourcePath.split("/").slice(0, -1).join("/") : "")
+            : settings.outputFolder;
+        const stem = noteBasename(sourcePath);
+        const existsCache = new Map<string, boolean>();
+        for (let i = 0; i < 12; i++) {
+            const name = i === 0 ? `${stem}.md` : `${stem} ${i}.md`;
+            const path = dir === "" ? name : `${dir}/${name}`;
+            existsCache.set(path, await this.app.vault.adapter.exists(path));
+        }
+        const exists = (path: string) => existsCache.get(path) ?? false;
+        const conv = buildConvertedNote({
+            sourcePath,
+            pageItems,
+            outputFolder: settings.outputFolder,
+            placeAsSibling: settings.placeAsSibling,
+            conflictPolicy: settings.conflictPolicy,
+            exists,
+            convertedAt: new Date().toISOString(),
+            confidence: null,
+        });
+        try { await this.app.vault.adapter.mkdir(dir); } catch { /* exists */ }
+        if (dir !== "") { /* mkdir covers sibling dir already */ }
+        await this.app.vault.adapter.write(conv.outPath, conv.noteText);
+        // Done job: prune from queue after write; note is ordinary vault file (§8)
+        this.queue = this.queue.filter(j => j.id !== sourcePath);
+        await this.writeQueueState();
+        new Notice(`Converted ${sourcePath} → ${conv.outPath}`);
+    }
+
+    async convertFolder(folder: TFolder): Promise<void> {
+        const settings = this.settings;
+        const pdfs: TFile[] = [];
+        const walk = (dir: TFolder) => {
+            for (const file of dir.children ?? []) {
+                const leaf = file;
+                if (leaf instanceof TFolder) {
+                    if (settings.folderRecursion) walk(leaf as TFolder);
+                    continue;
+                }
+                if (leaf instanceof TFile && leaf.path.toLowerCase().endsWith(".pdf")) pdfs.push(leaf as TFile);
+            }
+        };
+        walk(folder);
+        for (const f of pdfs) {
+            try { await this.convertSource(f.path); } catch (e) { console.error(e); }
+        }
     }
 
     async onunload() {
