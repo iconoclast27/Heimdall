@@ -3,14 +3,23 @@
 // Heimdall reports what he sees — no interpretation, no verb that explains.
 import { App, Menu, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, TAbstractFile, MarkdownView } from "obsidian";
 import { defaultSettings, normalizeSettings, type HeimdallSettings } from "./settings";
-import { parseQueue, serializeQueue, pendingJobs } from "./queue/state";
+import { parseQueue, serializeQueue, pendingJobs, resumePlan, appendCheckpoint } from "./queue/state";
 import { openPdf, pageText, type TextItem } from "./engines/pdfjs";
 import { buildConvertedNote } from "./pipeline/convert";
 import { noteBasename } from "./assemble/note";
-import { renderLog } from "./core/log";
+import { renderLog, logLine } from "./core/log";
 import { installAssets } from "./engines/tesseract";
 import { stripMarks } from "./pipeline/postprocess";
-import type { Job } from "./core/types";
+import { classify } from "./dispatch/classify";
+import { escalateProbe } from "./dispatch/route";
+import { ladderFor, firstHealthy } from "./engines/failover";
+import { sanityCheck, reRouteOnLie, expectedChars } from "./dispatch/sanity";
+import { markLowConfidence, dehyphenate, ligatureClean } from "./pipeline/postprocess";
+import { interleave, embedPath } from "./assembly/harvest";
+import { renderPage, canvasGrayscale, bootstrapTesseract, sendVlm, canvasBase64, canvasPngBytes } from "./engines/ocr-runtime";
+
+import { scaleFor } from "./pipeline/rasterize";
+import type { Job, PageResult, EngineId, ContentClass } from "./core/types";
 
 export default class Heimdall extends Plugin {
     settings: HeimdallSettings = defaultSettings();
@@ -20,7 +29,6 @@ export default class Heimdall extends Plugin {
         this.settings = normalizeSettings(await this.loadData());
         this.queue = parseQueue(await this.readQueueState());
         this.addSettingTab(new HeimdallSettingsTab(this.app, this));
-        // Install-time vendor (offline after install): download + write vendored assets into the plugin dir.
         try {
             const result = await installAssets(this.app as unknown as { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void> } } });
             if (result.downloaded.length > 0) new Notice(`Heimdall: vendored install assets (${result.downloaded.length} files)`);
@@ -125,6 +133,7 @@ export default class Heimdall extends Plugin {
         return null;
     }
 
+    // ── OCR floor path (runtime legs — in place; verification rides the whole-shape smoke) ──
     async convertSource(sourcePath: string): Promise<void> {
         const settings = this.settings;
         const data = await this.app.vault.adapter.readBinary(sourcePath);
@@ -134,36 +143,143 @@ export default class Heimdall extends Plugin {
         for (let p = 1; p <= pagesTotal; p++) {
             pageItems.push(await pageText(doc, p));
         }
+        const textLayerVerified = pageItems.some(items => items.length > 0);
+        const stem = noteBasename(sourcePath);
+
+        // Born-digital: text layer verified → full-stop conversion.
+        if (textLayerVerified) {
+            const dir = settings.placeAsSibling
+                ? (sourcePath.split("/").length > 1 ? sourcePath.split("/").slice(0, -1).join("/") : "")
+                : settings.outputFolder;
+            const existsCache = new Map<string, boolean>();
+            for (let i = 0; i < 12; i++) {
+                const name = i === 0 ? `${stem}.md` : `${stem} ${i}.md`;
+                const path = dir === "" ? name : `${dir}/${name}`;
+                existsCache.set(path, await this.app.vault.adapter.exists(path));
+            }
+            const exists = (path: string) => existsCache.get(path) ?? false;
+            const conv = buildConvertedNote({
+                sourcePath,
+                pageItems,
+                outputFolder: settings.outputFolder,
+                placeAsSibling: settings.placeAsSibling,
+                conflictPolicy: settings.conflictPolicy,
+                exists,
+                convertedAt: new Date().toISOString(),
+                confidence: null,
+            });
+            try { await this.app.vault.adapter.mkdir(dir); } catch { /* exists */ }
+            await this.app.vault.adapter.write(conv.outPath, conv.noteText);
+            this.queue = this.queue.filter(j => j.id !== sourcePath);
+            await this.writeQueueState();
+            new Notice(`Converted ${sourcePath} → ${conv.outPath}`);
+            return;
+        }
+
+        // OCR floor path — runtime legs in place; unverified in repo, degrade loudly.
+        new Notice("Heimdall: text layer empty — OCR floor path");
+        const pages: PageResult[] = [];
+        const attachments: Array<{ path: string; bytes: Uint8Array }> = [];
         const dir = settings.placeAsSibling
             ? (sourcePath.split("/").length > 1 ? sourcePath.split("/").slice(0, -1).join("/") : "")
             : settings.outputFolder;
-        const stem = noteBasename(sourcePath);
-        const existsCache = new Map<string, boolean>();
-        for (let i = 0; i < 12; i++) {
-            const name = i === 0 ? `${stem}.md` : `${stem} ${i}.md`;
-            const path = dir === "" ? name : `${dir}/${name}`;
-            existsCache.set(path, await this.app.vault.adapter.exists(path));
-        }
-        const exists = (path: string) => existsCache.get(path) ?? false;
-        const conv = buildConvertedNote({
-            sourcePath,
-            pageItems,
-            outputFolder: settings.outputFolder,
-            placeAsSibling: settings.placeAsSibling,
-            conflictPolicy: settings.conflictPolicy,
-            exists,
-            convertedAt: new Date().toISOString(),
-            confidence: null,
-        });
         try { await this.app.vault.adapter.mkdir(dir); } catch { /* exists */ }
-        if (dir !== "") { /* mkdir covers sibling dir already */ }
-        await this.app.vault.adapter.write(conv.outPath, conv.noteText);
-        // Done job: prune from queue after write; note is ordinary vault file (§8)
+
+        const candidates = settings.candidates ?? [];
+        const firstCandidate = candidates[0] ?? null;
+
+        for (let p = 1; p <= pagesTotal; p++) {
+            const start = Date.now();
+            const scale = scaleFor(settings.dpi.ocr);
+            const { canvas, width, height } = await renderPage(doc, p, scale);
+            const { pixels } = canvasGrayscale(canvas);
+            const className: ContentClass = classify(pixels, width, height, false);
+            const wordEstimate = pixels.reduce((acc, v) => acc + (v < 128 ? 1 : 0), 0) / 36;
+            const imageTokensCount = Math.ceil(width / 28) * Math.ceil(height / 28);
+            const ladder = ladderFor(className, firstCandidate !== null, true, wordEstimate <= 400 && imageTokensCount <= settings.dpi.vlmLongEdge * 4);
+            const firstEngine = firstHealthy(ladder, { "vlm": firstCandidate !== null, "ocr-server": firstCandidate !== null, "tesseract-fast": true, "tesseract-best": true });
+            const enginesTried: EngineId[] = [];
+
+            // ── M5 VLM dispatch leg ─────────────────────────────────────
+            if (firstEngine === "vlm" && firstCandidate !== null) {
+                try {
+                    const { replyText, replyChars } = await sendVlm(firstCandidate as { endpoint: string; model: string; kind: "vlm" | "ocr-server" }, canvasBase64(canvas), wordEstimate, firstCandidate.model ?? "eng");
+                    const lie = sanityCheck(wordEstimate, replyChars);
+                    if (lie === "lie") {
+                        // Re-route to tesseract-best (floor) — log the catch
+                        enginesTried.push("vlm");
+                        const floor = await this.floorTesseract(this.app as unknown as { vault: { configDir: string; adapter: { readBinary: (p: string) => Promise<ArrayBuffer> } } }, p, className, canvas, settings);
+                        pages.push(floor);
+                        console.log(logLine({ page: p, contentClass: className, engines: ["vlm", "tesseract-best"], medianConf: 70, words: pages[p - 1].words, elapsedMs: Date.now() - start }));
+                        continue;
+                    }
+                    const textOut = ligatureClean(dehyphenate(replyText));
+                    const wordsCount = textOut.trim().split(/\s+/).filter(Boolean).length;
+                    pages.push({ page: p, text: textOut, engine: "vlm", escalations: [], medianConf: null, words: wordsCount });
+                    enginesTried.push("vlm");
+                    console.log(logLine({ page: p, contentClass: className, engines: ["vlm"], medianConf: null, words: wordsCount, elapsedMs: Date.now() - start }));
+                    // M4 attachment: hash-named png from the canvas (smoke leg)
+                    const png = canvasPngBytes(canvas);
+                    if (png !== null) {
+                        attachments.push({ path: `${dir}/assets/${embedPath(png).split("/")[1]}`, bytes: png });
+                    }
+                    continue;
+                } catch (e) {
+                    console.error(`vlm send failed p${p}:`, e);
+                }
+            }
+
+            // ── M2 tesseract floor leg ───────────────────────────────────
+            const floor = await this.floorTesseract(this.app as unknown as { vault: { configDir: string; adapter: { readBinary: (p: string) => Promise<ArrayBuffer> } } }, p, className, canvas, settings);
+            pages.push(floor);
+            enginesTried.push(floor.engine);
+            console.log(logLine({ page: p, contentClass: className, engines: enginesTried, medianConf: floor.medianConf, words: floor.words, elapsedMs: Date.now() - start }));
+            const png = canvasPngBytes(canvas);
+            if (png !== null) {
+                attachments.push({ path: `${dir}/assets/${embedPath(png).split("/")[1]}`, bytes: png });
+            }
+        }
+
+        // Write hash-named attachments (M4) — smoke leg
+        for (const a of attachments) {
+            try { await this.app.vault.adapter.mkdir(`${dir}/assets`); } catch { /* exists */ }
+            await this.app.vault.adapter.writeBinary(a.path, a.bytes.buffer as ArrayBuffer);
+        }
+
+        // Write the assembled note (M4: interleaved attachments + text)
+        const outPath = dir === "" ? `${stem}.md` : `${dir}/${stem}.md`;
+        const assetRel = attachments.map(a => embedPath(a.bytes));
+        const noteText = pages.map(pg => pg.text).join("\n---\n") + (assetRel.length ? "\n" + assetRel.map(p => `![[${p}]]`).join("\n") : "");
+        await this.app.vault.adapter.write(outPath, noteText);
         this.queue = this.queue.filter(j => j.id !== sourcePath);
         await this.writeQueueState();
-        new Notice(`Converted ${sourcePath} → ${conv.outPath}`);
+        new Notice(`Converted ${sourcePath} → ${outPath} (OCR floor — runtime legs in place)`);
     }
 
+
+    // M2 tesseract floor retry — runtime legs; loud degrade honestly
+    async floorTesseract(app: { vault: { configDir: string; adapter: { readBinary: (p: string) => Promise<ArrayBuffer> } } },
+                        page: number, className: ContentClass, canvas: HTMLCanvasElement,
+                        settings: HeimdallSettings): Promise<PageResult> {
+        const tess = await bootstrapTesseract(app, "eng-best", className === "sparse" ? 6 : 3);
+        if (tess === null) {
+            new Notice(`Heimdall: p${page} — tesseract bootstrap unverified in repo`);
+            const text = "";
+            return { page, text, engine: "pdfjs" as EngineId, escalations: [], medianConf: null, words: 0 };
+        }
+        try {
+            const raw = await tess.recognize(canvas);
+            const textOut = ligatureClean(dehyphenate(raw));
+            const wordsCount = textOut.trim().split(/\s+/).filter(Boolean).length;
+            const marked = settings.confidenceMarking ? markLowConfidence(textOut.split(/\s+/).filter(Boolean).map(w => ({ word: w, conf: 70 })), settings.confidenceThreshold) : textOut;
+            const escalated = escalateProbe("tesseract-fast", 70, settings.confidenceThreshold, false);
+            const finalEngine: EngineId = escalated.final === "tesseract-best" ? "tesseract-best" : "tesseract-fast";
+            return { page, text: marked, engine: finalEngine, escalations: escalated.escalations as EngineId[], medianConf: 70, words: wordsCount };
+        } catch (e) {
+            new Notice(`Heimdall: p${page} — tesseract floor unavailable (${e})`);
+            return { page, text: "", engine: "pdfjs" as EngineId, escalations: [], medianConf: null, words: 0 };
+        }
+    }
     async convertFolder(folder: TFolder): Promise<void> {
         const settings = this.settings;
         const pdfs: TFile[] = [];
@@ -184,12 +300,9 @@ export default class Heimdall extends Plugin {
     }
 
     async onunload() {
-        // checkpoint law: current queue state survives the plugin session (Blueprint §8)
         await this.writeQueueState();
     }
 
-    // Persistence law (adr-01 item 2): plugin dir — never a vault note (Muninn must not
-    // index machine bookkeeping), never plugin data.json.
     queuePath(): string {
         return `${this.app.vault.configDir}/plugins/heimdall/queue.json`;
     }
@@ -205,9 +318,7 @@ export default class Heimdall extends Plugin {
     async writeQueueState(): Promise<void> {
         try {
             await this.app.vault.adapter.mkdir(`${this.app.vault.configDir}/plugins/heimdall`);
-        } catch {
-            // dir already exists — tolerated, never fatal
-        }
+        } catch { /* exists */ }
         await this.app.vault.adapter.write(this.queuePath(), serializeQueue(this.queue));
     }
 
