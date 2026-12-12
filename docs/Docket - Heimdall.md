@@ -24,14 +24,14 @@ and the design doc's dated updates — rows point, they do not restate. Build de
   `pipeline/triage` (sniff + graft verification), `engines/pdfjs` (pinned 6.5.438, blob-URL
   worker, coordinate/font receipts), `main` (load wiring, settings pane, queue persistence),
   `esbuild` worker-text plugin, `manifest.json`, chain script in `package.json`. Machine line:
-  `typecheck` exit 0, chain 3 × GREEN exit 0. Commit/push awaits Dan's act.
+  `typecheck` exit 0, chain 3 × GREEN exit 0. Push gated by Dan's act; remote state measured, never recorded.
 - **HD8 — `manifest.json`: LANDED 2026-12-12.** Version mirrors `package.json` (`0.1.0-test.1`);
   conform disclosed — version territory still belongs to the release act.
 - **HD9 — M1 (born-digital reads): OPEN next.** pdfjs path → note, font-derived headings,
   provenance frontmatter, output destinations + conflict policy; palette verbs land here.
   Fixture `hd-f04` (naming/frontmatter/conflict) awaits the M1 act.
-- **HD10 — Release line: PENDING discipline.** Remote carries zero tags (measured
-  `git ls-remote origin`, 2026-12-11). A green machine line at M1 authorizes a *test release*
+- **HD10 — Release line: PENDING discipline.** Remote tags/releases are measured, never recorded
+  (`git ls-remote origin`). A green machine line at M1 authorizes a *test release*
   (version + tag + GitHub release + assets); promotion waits for the merged smoke on it.
   `main.js` stays untouched until a release act rebuilds it.
 - **HD11 — Smoke contract: DRAFTED 2026-12-12.** Blocks HD-S1–HD-S6 bound to milestones; smoke
