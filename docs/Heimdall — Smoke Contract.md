@@ -1,8 +1,9 @@
 # Heimdall — Smoke Contract
 
 **Status:** drafted 2026-12-12; blocks bind to milestones — a block is runnable only when its milestone's
-legs land. The **test release is owed TO the smoke**: the smoke installs the tagged test release, never a
-working tree (family release line, amended 2026-11-29).
+legs land. The smoke **consumes** the tagged test release: it installs the tagged test release, never a
+working tree — smoke gates no build, bump, tag, or test release; family gate law in dependency form,
+amended 2026-12-13 (Restart Ledger §31, shared doctrine).
 **Vault law (binding):** every block runs against the smoke vault — `/home/danf/Documents/Test Vault`.
 Sync Vault is never read, measured, or touched.
 

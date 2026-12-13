@@ -35,7 +35,8 @@ and the design doc's dated updates — rows point, they do not restate. Build de
   (version + tag + GitHub release + assets); promotion waits for the merged smoke on it.
   `main.js` stays untouched until a release act rebuilds it.
 - **HD11 — Smoke contract: DRAFTED 2026-12-12.** Blocks HD-S1–HD-S6 bound to milestones; smoke
-  runs against the smoke vault only. The test release is owed TO the smoke — the smoke installs it.
+  runs against the smoke vault only. The smoke CONSUMES the test release — it installs the tagged release
+  and returns verdicts; smoke gates no build or release (reading order per Restart Ledger §31, 2026-12-13).
 - **HD12 — Release 0.1.0-test.1 smoke: FAILED / INERT (2026-12-13).** Install-flow ran (BRAT addPlugin/registration, log `obsidian.md-1797154523725.log`); zero life signs from the plugin — no conversions, no worker spawn, no VLM, no vendored assets. Machine line green; this is a FAIL, not smoke-owed. Diagnosis owed, not a pass: inspect built `main.js` / worker-bootstrap seam / install path; the shape must grow life, not re-release inert. **Status 2026-12-13:** verdict stands for `0.1.0-test.1`; the shape grew at `0.1.0-test.2` (conform + trace ruled in the design doc, dated update 2026-12-13) — smoke owed there, not here.
 - **HD13 — Verbose log trace: LANDED 2026-12-13 (owed 2026-12-13).** The install-flow ran but produced zero life signs; a
   verbose trace function (live call/engine/conversion lines, not just the current console.log crumbs)
