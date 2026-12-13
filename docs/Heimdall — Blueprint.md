@@ -116,6 +116,7 @@ Defaults: candidates `[]` (floor covers zero-config), the rest as commented. `no
 - Packs under `langs/` (§10). `eng-fast` = triage/first-pass probe; `eng-best` = shipped-quality floor. Per-page role chosen by dispatcher (§7), not globally.
 - Per-page call config resolved as a pure object before the worker call (fixture seam §11): `{ lang, psm, tessName }`. PSM default `AUTO` (3); `UNIFORM_BLOCK` (6) selectable per invocation hint.
 - **Pack compatibility validation at load:** traineddata version vs wasm core checked per pack; stale packs disabled visibly in settings + log, never a mid-conversion crash.
+- **Install-time vendor completion:** conform 2026-12-13 — ruling lives in the design doc's dated update 2026-12-13 (working form: `engines/tesseract.ts` `installAssets`). Corrupt/stale refresh path open — docket HD14.
 
 ### 4.3 OpenAI-VLM adapter (sparse scenes, handwriting — M5-gated surface)
 - Request seam split from send, Bragi `buildTranscriptionRequest` style:

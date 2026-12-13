@@ -36,11 +36,13 @@ and the design doc's dated updates — rows point, they do not restate. Build de
   `main.js` stays untouched until a release act rebuilds it.
 - **HD11 — Smoke contract: DRAFTED 2026-12-12.** Blocks HD-S1–HD-S6 bound to milestones; smoke
   runs against the smoke vault only. The test release is owed TO the smoke — the smoke installs it.
-- **HD12 — Release 0.1.0-test.1 smoke: FAILED / INERT (2026-12-13).** Install-flow ran (BRAT addPlugin/registration, log `obsidian.md-1797154523725.log`); zero life signs from the plugin — no conversions, no worker spawn, no VLM, no vendored assets. Machine line green; this is a FAIL, not smoke-owed. Diagnosis owed, not a pass: inspect built `main.js` / worker-bootstrap seam / install path; the shape must grow life, not re-release inert.
-- **HD13 — Verbose log trace: OPEN (2026-12-13).** The install-flow ran but produced zero life signs; a
+- **HD12 — Release 0.1.0-test.1 smoke: FAILED / INERT (2026-12-13).** Install-flow ran (BRAT addPlugin/registration, log `obsidian.md-1797154523725.log`); zero life signs from the plugin — no conversions, no worker spawn, no VLM, no vendored assets. Machine line green; this is a FAIL, not smoke-owed. Diagnosis owed, not a pass: inspect built `main.js` / worker-bootstrap seam / install path; the shape must grow life, not re-release inert. **Status 2026-12-13:** verdict stands for `0.1.0-test.1`; the shape grew at `0.1.0-test.2` (conform + trace ruled in the design doc, dated update 2026-12-13) — smoke owed there, not here.
+- **HD13 — Verbose log trace: LANDED 2026-12-13 (owed 2026-12-13).** The install-flow ran but produced zero life signs; a
   verbose trace function (live call/engine/conversion lines, not just the current console.log crumbs)
   is owed. Implementation may need to be folded in — into the worker-bootstrap seam / plugin load path,
-  so the shape has a life sign rather than silent inertness. Fold-in owed, not yet authored.
+  so the shape has a life sign rather than silent inertness. **Status 2026-12-13: fold-in landed** —
+  `src/core/trace.ts` + beats on the load/vendor/convert legs, shipped `0.1.0-test.2` (commit `677312f`);
+  ruling: design doc dated update 2026-12-13.
 - **HD14 — Corrupt/stale vendor install: OPEN (2026-12-13).** Vendor intactness is presence-only, not
   content — an existing-but-corrupt worker/core/langs asset is treated as installed and never refreshed,
   and uninstall never removes vendor territory. The smoke vault's current vendor set is untrusted: the

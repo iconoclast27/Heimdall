@@ -292,6 +292,23 @@ dated law. Ruled 2026-12-11 by Dan's act; rulings ride `adr-01`, working form st
 
 ---
 
+## Dated design update 2026-12-13 — vendor seam conform + life signs (inert `0.1.0-test.1` smoke, docket HD12/HD13)
+
+Two rules landed at test release `0.1.0-test.2` (commit `677312f`) after the inert smoke:
+
+- **Install-time vendor completion (from Blueprint §4.2):** `installed` means the WHOLE vendored set
+  — worker + core wasm/js pairs + both traineddata — enumerated, not `exists(worker.min.js)` alone.
+  A partial vendor (the smoke left a worker with no `core/` or `langs/`) is incomplete and gets
+  completed: only missing assets are fetched, present ones left alone. Folder territory (`core/`,
+  `langs/`) is made before any write — the adapter refuses missing folders, and that throw was the
+  smoke's root cause. Intactness stays presence-only: the corrupt/stale refresh path stays open (docket HD14).
+- **Life-signs trace (HD13 owed):** `src/core/trace.ts` — one terse `[heimdall-trace]` line per beat at
+  bounded call sites: load begin, settings normalized + queue count, vendor set complete / incomplete
+  `n/11` / install done, vendor-fail reason (capped), convert source, pdfjs verdict (`pages`, text-layer),
+  unload queue count. A sign, not a log: no per-page or per-byte output ("no flooding" — Dan's word).
+
+---
+
 ## Appendix A: Existing Stack Alignment
 
 Local inference hosts already on the desk — Ollama, Strata (local, non-Ollama), Kokoro/whisper servers (Bragi's) — all unified by the OpenAI protocol as the *local interop standard*. Corpus alignment: scanned English records, mostly pure scans — eng fast+best dual-role is the load-bearing floor, the English-light install (~16 MB packs) is the recommended default, and CJK-sized packs exist only for whoever brings that appetite.
