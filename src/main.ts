@@ -9,6 +9,7 @@ import { buildConvertedNote } from "./pipeline/convert";
 import { noteBasename } from "./assemble/note";
 import { renderLog, logLine } from "./core/log";
 import { installAssets } from "./engines/tesseract";
+import { trace } from "./core/trace";
 import { stripMarks } from "./pipeline/postprocess";
 import { classify } from "./dispatch/classify";
 import { escalateProbe } from "./dispatch/route";
@@ -26,13 +27,15 @@ export default class Heimdall extends Plugin {
     queue: Job[] = [];
 
     async onload() {
+        trace("load", "begin");
         this.settings = normalizeSettings(await this.loadData());
         this.queue = parseQueue(await this.readQueueState());
+        trace("load", `settings normalized; queue loaded (${this.queue.length} jobs)`);
         this.addSettingTab(new HeimdallSettingsTab(this.app, this));
         try {
-            const result = await installAssets(this.app as unknown as { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void> } } });
+            const result = await installAssets(this.app as unknown as { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void>; directoryExists: (p: string) => Promise<boolean>; createFolder: (p: string) => Promise<void> } } });
             if (result.downloaded.length > 0) new Notice(`Heimdall: vendored install assets (${result.downloaded.length} files)`);
-        } catch (e) { new Notice("Heimdall: install-time vendored assets unavailable — offline-local install not completed"); console.error(e); }
+        } catch (e) { new Notice("Heimdall: install-time vendored assets unavailable — offline-local install not completed"); trace("vendor", `install failed: ${String(e).slice(0, 140)}`); console.error(e); }
         this.addCommand({
             id: "show-conversion-log",
             name: "Heimdall: Show conversion log",
@@ -135,6 +138,7 @@ export default class Heimdall extends Plugin {
 
     // ── OCR floor path (runtime legs — in place; verification rides the whole-shape smoke) ──
     async convertSource(sourcePath: string): Promise<void> {
+        trace("convert", "source: " + sourcePath);
         const settings = this.settings;
         const data = await this.app.vault.adapter.readBinary(sourcePath);
         const doc = await openPdf(data);
@@ -144,6 +148,7 @@ export default class Heimdall extends Plugin {
             pageItems.push(await pageText(doc, p));
         }
         const textLayerVerified = pageItems.some(items => items.length > 0);
+        trace("pdfjs", `pages=${pagesTotal}; text-layer=${textLayerVerified}`);
         const stem = noteBasename(sourcePath);
 
         // Born-digital: text layer verified → full-stop conversion.
@@ -301,6 +306,7 @@ export default class Heimdall extends Plugin {
 
     async onunload() {
         await this.writeQueueState();
+        trace("unload", `queue persisted (${this.queue.length} jobs)`);
     }
 
     queuePath(): string {

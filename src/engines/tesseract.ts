@@ -2,6 +2,8 @@
 // plugin-dir asset paths. The browser bootstrap (worker/core/langs) is a runtime-dependent
 // leg — vendored under plugin dir, fired only at the whole-shape smoke.
 
+import { trace } from "../core/trace";
+
 export type TessName = "eng-fast" | "eng-best";
 export type Psm = 3 | 6; // AUTO | UNIFORM_BLOCK
 
@@ -77,7 +79,7 @@ export function assetPath(app: { vault: { adapter: { read: (path: string) => Pro
 // Install-time vendor (Dan's ruled 2026-12-12): if vendored assets are missing, download +
 // write them into the plugin dir. The plugin operates normally locally after install.
 export interface InstallAssetsArgs {
-    app: { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void> } } };
+    app: { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void>; directoryExists: (p: string) => Promise<boolean>; createFolder: (p: string) => Promise<void> } } };
 }
 
 async function fetchBinary(url: string): Promise<ArrayBuffer> {
@@ -94,41 +96,42 @@ const CORE_PAIRS: Array<{ wasmJs: string; wasm: string }> = [
     { wasmJs: "tesseract-core-simd-lstm.wasm.js", wasm: "tesseract-core-simd-lstm.wasm" },
 ];
 
+// Completion guard (diagnosed 2026-12-13): installed means the WHOLE vendored set, not worker-only —
+// a partial vendor (worker present, core/langs absent) is incomplete and gets completed, never skipped.
+// Folder territory is made before the writes: adapter.writeBinary refuses to write into a missing folder.
 export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ installed: boolean; downloaded: string[] }> {
-    const configDir = app.vault.configDir;
-    const workerPath = `${pluginDir(configDir)}/worker.min.js`;
-    const langsDir = `${pluginDir(configDir)}/langs`;
-    const coreDir = `${pluginDir(configDir)}/core`;
+    const base = pluginDir(app.vault.configDir);
+    const coreDir = `${base}/core`;
+    const langsDir = `${base}/langs`;
 
-    const installed = await app.vault.adapter.exists(workerPath);
-    if (installed) return { installed: true, downloaded: [] };
+    const expected: Array<[string, string]> = [[`${base}/worker.min.js`, "https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/worker.min.js"]];
+    for (const pair of CORE_PAIRS) {
+        expected.push([`${coreDir}/${pair.wasmJs}`, `https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0/${pair.wasmJs}`]);
+        expected.push([`${coreDir}/${pair.wasm}`, `https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0/${pair.wasm}`]);
+    }
+    expected.push([`${langsDir}/eng-fast.traineddata`, "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/master/eng.traineddata"]);
+    expected.push([`${langsDir}/eng-best.traineddata`, "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/master/eng.traineddata"]);
+
+    const missing: Array<[string, string]> = [];
+    for (const [path, url] of expected) {
+        if (!(await app.vault.adapter.exists(path))) missing.push([path, url]);
+    }
+    if (missing.length === 0) {
+        trace("vendor", `vendored set complete (${expected.length} assets present)`);
+        return { installed: true, downloaded: [] };
+    }
+    trace("vendor", `vendored set incomplete: ${missing.length}/${expected.length} missing — installing`);
+
+    for (const dir of [coreDir, langsDir]) {
+        if (!(await app.vault.adapter.directoryExists(dir))) await app.vault.adapter.createFolder(dir);
+    }
 
     const downloaded: string[] = [];
-
-    // worker (embedded in the bundle via esbuild; also written to the plugin dir for local use)
-    const workerUrl = "https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/worker.min.js";
-    await app.vault.adapter.writeBinary(workerPath, await fetchBinary(workerUrl));
-    downloaded.push("worker.min.js");
-
-    // wasm core — download the .wasm.js loader + .wasm binary per pair
-    for (const pair of CORE_PAIRS) {
-        const wasmJs = `https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0/${pair.wasmJs}`;
-        const wasm = `https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0/${pair.wasm}`;
-        await app.vault.adapter.writeBinary(`${coreDir}/${pair.wasmJs}`, await fetchBinary(wasmJs));
-        await app.vault.adapter.writeBinary(`${coreDir}/${pair.wasm}`, await fetchBinary(wasm));
-        downloaded.push(pair.wasmJs, pair.wasm);
-    }
-
-    // vendored traineddata — eng-fast + eng-best only (adr-01 item 4)
-    for (const [pair, url] of [
-        ["eng-fast", "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/master/eng.traineddata"],
-        ["eng-best", "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/master/eng.traineddata"],
-    ] as Array<[string, string]>) {
-        const path = `${langsDir}/${pair}.traineddata`;
+    for (const [path, url] of missing) {
         await app.vault.adapter.writeBinary(path, await fetchBinary(url));
-        downloaded.push(`${pair}.traineddata`);
+        downloaded.push(path.slice(base.length + 1));
     }
-
+    trace("vendor", `install complete: ${downloaded.length} assets written`);
     return { installed: true, downloaded };
 }
 

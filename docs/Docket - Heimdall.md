@@ -1,4 +1,4 @@
-# Docket — Heimdall (what is open and ruled; rows HD1–HD11)
+# Docket — Heimdall (what is open and ruled; rows HD1–HD14)
 
 This repo's docket. Rulings live in the ruling documents — `docs/decisions/adr-01.md` (gates G-1–G-5)
 and the design doc's dated updates — rows point, they do not restate. Build detail:
@@ -36,3 +36,13 @@ and the design doc's dated updates — rows point, they do not restate. Build de
   `main.js` stays untouched until a release act rebuilds it.
 - **HD11 — Smoke contract: DRAFTED 2026-12-12.** Blocks HD-S1–HD-S6 bound to milestones; smoke
   runs against the smoke vault only. The test release is owed TO the smoke — the smoke installs it.
+- **HD12 — Release 0.1.0-test.1 smoke: FAILED / INERT (2026-12-13).** Install-flow ran (BRAT addPlugin/registration, log `obsidian.md-1797154523725.log`); zero life signs from the plugin — no conversions, no worker spawn, no VLM, no vendored assets. Machine line green; this is a FAIL, not smoke-owed. Diagnosis owed, not a pass: inspect built `main.js` / worker-bootstrap seam / install path; the shape must grow life, not re-release inert.
+- **HD13 — Verbose log trace: OPEN (2026-12-13).** The install-flow ran but produced zero life signs; a
+  verbose trace function (live call/engine/conversion lines, not just the current console.log crumbs)
+  is owed. Implementation may need to be folded in — into the worker-bootstrap seam / plugin load path,
+  so the shape has a life sign rather than silent inertness. Fold-in owed, not yet authored.
+- **HD14 — Corrupt/stale vendor install: OPEN (2026-12-13).** Vendor intactness is presence-only, not
+  content — an existing-but-corrupt worker/core/langs asset is treated as installed and never refreshed,
+  and uninstall never removes vendor territory. The smoke vault's current vendor set is untrusted: the
+  vault plugin dir is to be deleted (smoke-side act) before the next smoke. The shape is owed a
+  corrupt/stale-install path — detect + refresh, with a user warning at detect; the delete stays Dan's.

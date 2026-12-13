@@ -1,6 +1,6 @@
 {
   "name": "heimdall",
-  "version": "0.1.0-test.1",
+  "version": "0.1.0-test.2",
   "description": "Heimdall \u2014 Document conversion plugin for Obsidian (PDF/image \u2192 text)",
   "main": "main.js",
   "type": "module",
