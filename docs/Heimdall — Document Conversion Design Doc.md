@@ -323,9 +323,44 @@ Two rules landed at test release `0.1.0-test.2` (commit `677312f`) after the ine
   2026-12-15: brotli-sliced prefixes garbled JS text and zeroed the wasm magic. Never pin bytes off
   Range receipts; verify magic locally (the d.ts, `WebAssembly.validate`, files on disk). HEAD sizes on
   the same channel measured clean and stay the receipt.
-- **Folder-guard repair (HD16) stays a gate:** the `0.1.0-test.2` smoke crash at the folder guard
-  (`adapter.directoryExists` is not a function, `tesseract.ts:126`) awaits Dan's word on the leg shape —
-  no pins authored here.
+- **Folder-guard repair (HD16) — status 2026-12-15:** the leg shape is RULED (adapter family), ruling:
+  this document's dated design act 2026-12-15, "vendor folder guard: adapter family (docket HD16)".
+  The item stays OPEN and nothing is authored; pointer only here.
+
+---
+
+## Dated design act 2026-12-15 — vendor folder guard: adapter family (docket HD16)
+
+- **Dan's word, verbatim (2026-12-15):** "OK this time log my choice b, and make sure the item is
+  clearly open." Logged as this act. **HD16 stays OPEN** — the shape is chosen, the packet is not, no
+  pins authored.
+- **Why this needed an act and not a docket label:** the docket row named two shapes without their
+  surfaces beside them, which is not a ruleable question. The measured surfaces are here, once.
+- **The fork, measured against the shipped type file** (`node_modules/obsidian/obsidian.d.ts`, the d.ts
+  beside the pinned `obsidian: "latest"` in `package.json`):
+  - `export class FileSystemAdapter implements DataAdapter` @4492 — `mkdir(normalizedPath)` @4509,
+    `exists(normalizedPath, sensitive?)` @4600, `readBinary` @4535, `writeBinary(path, data, options?)`
+    @4545. Adapter territory is where vendor territory lives (`.obsidian/plugins/heimdall/…`; the repo
+    already writes it: `main.ts:327` mkdirs `${configDir}/plugins/heimdall`).
+  - `createFolder(path): Promise<TFolder>` @10337 under the Vault family — d.ts wording "Create a new
+    folder inside the vault", `@param path Vault absolute path`, `@throws Error if folder already exists`.
+  - `directoryExists`: **zero hits in the shipped d.ts** (grep) — the name is off-type by construction.
+  - **(a) Vault family:** the failing expression `tesseract.ts:176` (`app.vault.directoryExists(dir)` →
+    `app.vault.createFolder(dir)`) compiles only through the laundered `as unknown as`; the vault-territory
+    risk for `.obsidian/` paths stays unmeasured, so the shape trades typing for an unmeasured refusal.
+  - **(b) adapter family:** `try { await adapter.mkdir(dir); } catch { /* exists */ }` — both verbs declared,
+    one level per call, no cast anywhere, `tsc --noEmit` attests the real surface; and it is the repo's own
+    idiom, measured four times at `main.ts:177`/`192`/`251`/`327`.
+- **Ruled: (b).** Owed to the packet when it is authorized: the guard at `engines/tesseract.ts:176`
+  (HD15's failing-site pin `tesseract.ts:126` has drifted — re-anchor at HEAD), the laundered casts
+  stripped at `main.ts:36` and `tesseract.ts:82`/`102` to the real adapter surface, that surface mirrored
+  in the fixtures so a fake cannot drift from the real one again, and folder territory made in the order
+  the writes need (plugin dir → `core/`, `langs/`). Fixture chain moves only if the mirrored seam moves —
+  then re-anchor at its number, never retire in place.
+- **Open boundary:** nothing authored in source; smoke rerun consumes the next test release shipping the
+  repair; commit/push and release acts await Dan's word. The same verb family is the shape Bragi's
+  `ensureModels` folder beat needs (`Bragi/src` greps zero for `mkdir`/`createFolder`) — pointer only:
+  Bragi grows its own leg, its own ruling home.
 
 ---
 

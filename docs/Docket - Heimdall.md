@@ -71,3 +71,10 @@ and the design doc's dated updates — rows point, they do not restate. Build de
   shape stays honest. Either way owed: strip the laundered cast (`main.ts:36`, `tesseract.ts:82`/`102`) to the real
   surface and mirror it in the fixtures so fakes cannot drift from the real API again. Smoke rerun consumes the next
   test release shipping the repair — release acts await Dan's word.
+  **Status 2026-12-15: leg shape RULED (Dan's word, verbatim: "OK this time log my choice b, and make sure the item
+  is clearly open.").** Shape **(b) adapter family** chosen over (a) Vault family; the ruling with the measured d.ts
+  surfaces beside the fork lives in the design doc's dated design act 2026-12-15 "vendor folder guard: adapter
+  family (docket HD16)" — pointer only here. **The item stays OPEN:** the choice is logged, the packet is not —
+  no pins authored in source, no fixture re-anchored, no release act. Next word owed authorizes the packet
+  (guard at `engines/tesseract.ts:176` — HD15's `:126` pin has drifted, cast strip, fixture mirror), then commit/push
+  and the release act each await their own word.
