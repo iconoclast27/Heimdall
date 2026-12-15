@@ -8,7 +8,7 @@
     "dev": "node esbuild.config.mjs",
     "build": "node esbuild.config.mjs production",
     "typecheck": "tsc --noEmit",
-    "fixtures": "tsx src/fixtures/hd-f01.ts && tsx src/fixtures/hd-f02.ts && tsx src/fixtures/hd-f03.ts && tsx src/fixtures/hd-f04.ts && tsx src/fixtures/hd-f05.ts && tsx src/fixtures/hd-f06.ts && tsx src/fixtures/hd-f07.ts && tsx src/fixtures/hd-f08.ts && tsx src/fixtures/hd-f09.ts && tsx src/fixtures/hd-f10.ts && tsx src/fixtures/hd-f11.ts && tsx src/fixtures/hd-f12.ts && tsx src/fixtures/hd-f13.ts && tsx src/fixtures/hd-f14.ts",
+    "fixtures": "tsx src/fixtures/hd-f01.ts && tsx src/fixtures/hd-f02.ts && tsx src/fixtures/hd-f03.ts && tsx src/fixtures/hd-f04.ts && tsx src/fixtures/hd-f05.ts && tsx src/fixtures/hd-f06.ts && tsx src/fixtures/hd-f07.ts && tsx src/fixtures/hd-f08.ts && tsx src/fixtures/hd-f09.ts && tsx src/fixtures/hd-f10.ts && tsx src/fixtures/hd-f11.ts && tsx src/fixtures/hd-f12.ts && tsx src/fixtures/hd-f13.ts && tsx src/fixtures/hd-f14.ts && tsx src/fixtures/hd-f15.ts",
     "vendor": "node scripts/vendor.mjs"
   },
   "devDependencies": {

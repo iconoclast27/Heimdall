@@ -307,6 +307,26 @@ Two rules landed at test release `0.1.0-test.2` (commit `677312f`) after the ine
   `n/11` / install done, vendor-fail reason (capped), convert source, pdfjs verdict (`pages`, text-layer),
   unload queue count. A sign, not a log: no per-page or per-byte output ("no flooding" — Dan's word).
 
+## Dated design update 2026-12-15 — vendor integrity: detect + refresh (docket HD14)
+
+- **Intactness is content, not presence alone.** A present asset is intact only when its content matches a
+  pin: measured byte receipts (HEAD against the pinned CDN URLs 2026-12-15 — `tesseract.js@7.0.0`,
+  `tesseract.js-core@7.0.0`, `tessdata_fast`/`tessdata_best` master) for all eleven assets, plus the
+  wasm format header (`00 61 73 6d 01 00 00 00`) on the four `.wasm` — verified locally same day with
+  `WebAssembly.validate`. Size mismatch, missing magic, or an asset outside the declared set reads suspect.
+- **Detect → warn → refresh.** The vendor seam reads present assets; a suspect gets a user-facing Notice
+  at detect, a bounded `vendor-suspect` trace beat, and is re-fetched and written back. Refresh is
+  self-healing: legitimate upstream changes re-fetch cleanly. Pure seam anchored at fixture `hd-f15`
+  (chain re-anchored: 15 entries); working form `engines/tesseract.ts` (`EXPECTED_SIZES`, `hasWasmMagic`,
+  `isAssetIntact`, `installAssets`).
+- **Receipt caution:** byte-level receipts from HTTP Range fetches can be compression slices — observed
+  2026-12-15: brotli-sliced prefixes garbled JS text and zeroed the wasm magic. Never pin bytes off
+  Range receipts; verify magic locally (the d.ts, `WebAssembly.validate`, files on disk). HEAD sizes on
+  the same channel measured clean and stay the receipt.
+- **Folder-guard repair (HD16) stays a gate:** the `0.1.0-test.2` smoke crash at the folder guard
+  (`adapter.directoryExists` is not a function, `tesseract.ts:126`) awaits Dan's word on the leg shape —
+  no pins authored here.
+
 ---
 
 ## Appendix A: Existing Stack Alignment

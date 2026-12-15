@@ -79,7 +79,43 @@ export function assetPath(app: { vault: { adapter: { read: (path: string) => Pro
 // Install-time vendor (Dan's ruled 2026-12-12): if vendored assets are missing, download +
 // write them into the plugin dir. The plugin operates normally locally after install.
 export interface InstallAssetsArgs {
-    app: { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void>; directoryExists: (p: string) => Promise<boolean>; createFolder: (p: string) => Promise<void> } } };
+    app: { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; readBinary: (p: string) => Promise<ArrayBuffer>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void>; directoryExists: (p: string) => Promise<boolean>; createFolder: (p: string) => Promise<void> } } };
+}
+
+// ── vendor integrity (HD14, 2026-12-15) ─────────────────────────────────────────────
+// Intactness is content, not presence alone: an existing-but-corrupt asset must read
+// suspect, get a user warning at detect, and be refreshed. The pins are receipts, not
+// recalls — sizes measured 2026-12-15 by HEAD against the pinned CDN URLs (tesseract.js@7.0.0,
+// tesseract.js-core@7.0.0, tessdata_fast/tessdata_best master); the wasm magic is the format
+// header (00 61 73 6d 01 00 00 00), verified locally with WebAssembly.validate the same day.
+
+export const EXPECTED_SIZES: Record<string, number> = {
+    "worker.min.js": 27550,
+    "core/tesseract-core.wasm.js": 1350497,
+    "core/tesseract-core.wasm": 1009410,
+    "core/tesseract-core-simd.wasm.js": 1351222,
+    "core/tesseract-core-simd.wasm": 1010276,
+    "core/tesseract-core-lstm.wasm.js": 1121324,
+    "core/tesseract-core-lstm.wasm": 823197,
+    "core/tesseract-core-simd-lstm.wasm.js": 1121440,
+    "core/tesseract-core-simd-lstm.wasm": 823493,
+    "langs/eng-fast.traineddata": 4113088,
+    "langs/eng-best.traineddata": 15400601,
+};
+
+export function hasWasmMagic(bytes: Uint8Array): boolean {
+    const magic = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
+    for (let i = 0; i < magic.length; i++) if (bytes[i] !== magic[i]) return false;
+    return true;
+}
+
+// Unknown rel paths are suspect: an asset outside the declared set is not part of a valid install.
+export function isAssetIntact(rel: string, bytes: Uint8Array): boolean {
+    const expected = EXPECTED_SIZES[rel];
+    if (expected === undefined) return false;
+    if (bytes.length !== expected) return false;
+    if (rel.endsWith(".wasm")) return hasWasmMagic(bytes);
+    return true;
 }
 
 async function fetchBinary(url: string): Promise<ArrayBuffer> {
@@ -99,7 +135,7 @@ const CORE_PAIRS: Array<{ wasmJs: string; wasm: string }> = [
 // Completion guard (diagnosed 2026-12-13): installed means the WHOLE vendored set, not worker-only —
 // a partial vendor (worker present, core/langs absent) is incomplete and gets completed, never skipped.
 // Folder territory is made before the writes: adapter.writeBinary refuses to write into a missing folder.
-export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ installed: boolean; downloaded: string[] }> {
+export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ installed: boolean; downloaded: string[]; suspect: string[] }> {
     const base = pluginDir(app.vault.configDir);
     const coreDir = `${base}/core`;
     const langsDir = `${base}/langs`;
@@ -113,14 +149,28 @@ export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ in
     expected.push([`${langsDir}/eng-best.traineddata`, "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/master/eng.traineddata"]);
 
     const missing: Array<[string, string]> = [];
+    const suspect: string[] = [];
     for (const [path, url] of expected) {
-        if (!(await app.vault.adapter.exists(path))) missing.push([path, url]);
+        if (await app.vault.adapter.exists(path)) {
+            const rel = path.slice(base.length + 1);
+            let intact = false;
+            try {
+                intact = isAssetIntact(rel, new Uint8Array(await app.vault.adapter.readBinary(path)));
+            } catch { intact = false; }
+            if (!intact) {
+                suspect.push(rel);
+                missing.push([path, url]);
+            }
+            continue;
+        }
+        missing.push([path, url]);
     }
     if (missing.length === 0) {
-        trace("vendor", `vendored set complete (${expected.length} assets present)`);
-        return { installed: true, downloaded: [] };
+        trace("vendor", `vendored set complete (${expected.length} assets present, all intact)`);
+        return { installed: true, downloaded: [], suspect };
     }
-    trace("vendor", `vendored set incomplete: ${missing.length}/${expected.length} missing — installing`);
+    if (suspect.length > 0) trace("vendor-suspect", `corrupt/stale present assets: ${suspect.join(", ")} — refreshing`);
+    trace("vendor", `vendored set needs ${missing.length}/${expected.length} assets (${suspect.length} refresh) — installing`);
 
     for (const dir of [coreDir, langsDir]) {
         if (!(await app.vault.adapter.directoryExists(dir))) await app.vault.adapter.createFolder(dir);
@@ -132,7 +182,7 @@ export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ in
         downloaded.push(path.slice(base.length + 1));
     }
     trace("vendor", `install complete: ${downloaded.length} assets written`);
-    return { installed: true, downloaded };
+    return { installed: true, downloaded, suspect };
 }
 
 // ── runtime worker bootstrap (unverified in repo; whole-shape smoke territory) ──────────

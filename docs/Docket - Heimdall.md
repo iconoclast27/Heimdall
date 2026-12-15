@@ -1,4 +1,4 @@
-# Docket — Heimdall (what is open and ruled; rows HD1–HD14)
+# Docket — Heimdall (what is open and ruled; rows HD1–HD16)
 
 This repo's docket. Rulings live in the ruling documents — `docs/decisions/adr-01.md` (gates G-1–G-5)
 and the design doc's dated updates — rows point, they do not restate. Build detail:
@@ -29,7 +29,9 @@ and the design doc's dated updates — rows point, they do not restate. Build de
   conform disclosed — version territory still belongs to the release act.
 - **HD9 — M1 (born-digital reads): OPEN next.** pdfjs path → note, font-derived headings,
   provenance frontmatter, output destinations + conflict policy; palette verbs land here.
-  Fixture `hd-f04` (naming/frontmatter/conflict) awaits the M1 act.
+  Fixture `hd-f04` (naming/frontmatter/conflict) awaits the M1 act. **Status 2026-12-15:** landed 2026-12-12
+  (measured: `hd-f04` in `package.json:11` chain, GREEN; born-digital reads → note in `main.ts` `convertSource`
+  `textLayerVerified` path; palette + file-menu verbs present) — row was stale, grows LANDED.
 - **HD10 — Release line: PENDING discipline.** Remote tags/releases are measured, never recorded
   (`git ls-remote origin`). A green machine line at M1 authorizes a *test release*
   (version + tag + GitHub release + assets); promotion waits for the merged smoke on it.
@@ -49,3 +51,23 @@ and the design doc's dated updates — rows point, they do not restate. Build de
   and uninstall never removes vendor territory. The smoke vault's current vendor set is untrusted: the
   vault plugin dir is to be deleted (smoke-side act) before the next smoke. The shape is owed a
   corrupt/stale-install path — detect + refresh, with a user warning at detect; the delete stays Dan's.
+  **Status 2026-12-15:** detect + refresh seam landed — present assets read intact-or-suspect against measured
+  content pins (HEAD size receipts 2026-12-15 + wasm magic, `engines/tesseract.ts` `EXPECTED_SIZES`/`isAssetIntact`),
+  suspects warn at detect (`Notice` + bounded `vendor-suspect` beat) and get refreshed; fixture `hd-f15` anchored
+  at its number (chain now 15, `package.json:11`). Ruling lives in the design doc, dated update 2026-12-15.
+  Uninstall removal of vendor territory stays open; smoke rerun consumes the next test release shipping the repair.
+- **HD15 — Release `0.1.0-test.2` smoke: FAILED (2026-12-14).** The load/queue/vendor beats grew (HD13 trace honest);
+  install-time vendor completion died at the folder guard: `TypeError: l.vault.adapter.directoryExists is not a function`,
+  thrown from `installAssets` inside the `onload` chain — failing expression `src/engines/tesseract.ts:126` (the adapter
+  family carries no `directoryExists`/`createFolder`; those are Vault-family: d.ts receipts adapter `mkdir` @4509,
+  `Vault.createFolder` @10337, `directoryExists` absent from the shipped d.ts). Machine line missed it: fictional surface
+  laundered by `as unknown as` at `main.ts:36` / `tesseract.ts:82` / `102`, and the fixture chain never touches that call
+  (fixture grep: no `directoryExists`). Vendor set 11/11 absent at install; smoke stalled at the vendor seam. Carrier:
+  `/home/danf/Projects/Heimdall failure.md` (38 lines, complete capture). Repair ledged at HD16.
+- **HD16 — Vendor-install folder-guard repair: OPEN (2026-12-14), Dan's word owed on the leg shape.** Two shapes proposed:
+  (a) Vault family at `tesseract.ts:126` — `app.vault.directoryExists`/`app.vault.createFolder` (`directoryExists`
+  runtime-real but absent from the shipped d.ts: re-introduces a small cast); (b) lean, adapter family — probe
+  `adapter.exists` + `try { adapter.mkdir } catch exists`, the repo's own idiom (`main.ts:176/191/250/326`), declared
+  shape stays honest. Either way owed: strip the laundered cast (`main.ts:36`, `tesseract.ts:82`/`102`) to the real
+  surface and mirror it in the fixtures so fakes cannot drift from the real API again. Smoke rerun consumes the next
+  test release shipping the repair — release acts await Dan's word.

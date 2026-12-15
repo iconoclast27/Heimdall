@@ -117,6 +117,7 @@ Defaults: candidates `[]` (floor covers zero-config), the rest as commented. `no
 - Per-page call config resolved as a pure object before the worker call (fixture seam §11): `{ lang, psm, tessName }`. PSM default `AUTO` (3); `UNIFORM_BLOCK` (6) selectable per invocation hint.
 - **Pack compatibility validation at load:** traineddata version vs wasm core checked per pack; stale packs disabled visibly in settings + log, never a mid-conversion crash.
 - **Install-time vendor completion:** conform 2026-12-13 — ruling lives in the design doc's dated update 2026-12-13 (working form: `engines/tesseract.ts` `installAssets`). Corrupt/stale refresh path open — docket HD14.
+- **Vendor integrity: detect + refresh:** dated act 2026-12-15 lives in the design doc's dated update 2026-12-15 (working form: `engines/tesseract.ts` — `EXPECTED_SIZES` measured receipts, `isAssetIntact`, `installAssets` refresh); docket HD14 carries the status. Folder-guard repair awaits Dan's word — docket HD16 gate, no pins authored.
 
 ### 4.3 OpenAI-VLM adapter (sparse scenes, handwriting — M5-gated surface)
 - Request seam split from send, Bragi `buildTranscriptionRequest` style:
@@ -251,7 +252,7 @@ Every page: page#, class, route, engines tried (with escalations), medianConf, w
 | hd-f01 | settings: defaults, per-field degrade, round-trip | M0 **LANDED** |
 | hd-f02 | queue: checkpoint append, resume-skip, cancel-bounds, corrupt-state degrade | M0 **LANDED** |
 | hd-f03 | triage: text-layer trust + gibberish verification; format sniff + HEIC named | M0 **LANDED** |
-| hd-f04 | output naming, conflict policy, provenance frontmatter shape | M1 |
+| hd-f04 | output naming, conflict policy, provenance frontmatter shape | M1 **LANDED** |
 | hd-f05 | rasterize: `scaleFor` + DPI selection per engine class (pure) | M2 |
 | hd-f06 | preprocess: deskew estimate + grayscale on synthetic pixel arrays; neural profile hands-off | M2 |
 | hd-f07 | dispatch: classifier classes + fitness-table routing incl. VLM veto >400 words | M2 |
@@ -262,8 +263,11 @@ Every page: page#, class, route, engines tried (with escalations), medianConf, w
 | hd-f12 | failover ladder: down-the-ladder on unreachable/deadline | M3 |
 | hd-f13 | image harvest position-sort + embed interleaving | M4 |
 | hd-f14 | VLM sanity check: length-vs-ink lie catch + re-route | M5 |
+| hd-f15 | vendor integrity: measured content pins + wasm magic (detect + refresh) | M2+ **LANDED 2026-12-15** |
 
 Note: pdfjs itself is not fixture-bound at extraction (needs real PDF bytes); the fixture seam for the text path is triage trust (`hd-f03`) + assembly (`hd-f04`). Real-OCR behavior is proven by the installed-plugin smoke, not by fixtures — same posture as Bragi's external tiers.
+
+Status 2026-12-15 (measured): the chain in `package.json:11` carries `hd-f01–hd-f15`, 15×GREEN exit 0; the whole table above landed, plus `hd-f15` — vendor integrity (measured content pins + wasm magic, docket HD14, ruling: design doc dated update 2026-12-15). Chain re-anchored at its number; nothing retired.
 
 ## 12. Milestones → legs → acceptance
 
