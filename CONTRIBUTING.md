@@ -20,5 +20,5 @@ pattern when it lands: `[F] VERDICT: GREEN` + exit 0.
 - **Conform to code, never reverse.** A fact lives in exactly one canonical doc.
 - **Red-first at the intended seam** — earned against committed code, never an import, a mock, or a compile error.
 - **Receipts or nothing:** a claim needs pasted terminal output.
-- Findings go on `docs/Docket - Heimdall.md` (central `docs/` folder) and stay there until investigated.
+- Findings go on the central home `~/Projects/docs/Docket - Heimdall.md` (NOT this repo's `docs/`) and stay there until investigated.
 - Authorization chain: Dan rules; nothing moves without his word.
