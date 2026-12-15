@@ -357,10 +357,24 @@ Two rules landed at test release `0.1.0-test.2` (commit `677312f`) after the ine
   in the fixtures so a fake cannot drift from the real one again, and folder territory made in the order
   the writes need (plugin dir → `core/`, `langs/`). Fixture chain moves only if the mirrored seam moves —
   then re-anchor at its number, never retire in place.
-- **Open boundary:** nothing authored in source; smoke rerun consumes the next test release shipping the
-  repair; commit/push and release acts await Dan's word. The same verb family is the shape Bragi's
-  `ensureModels` folder beat needs (`Bragi/src` greps zero for `mkdir`/`createFolder`) — pointer only:
-  Bragi grows its own leg, its own ruling home.
+- **Open boundary:** nothing authored in source; no act is presupposed here. The item's own teeth:
+  - **Obligation:** the guard at `engines/tesseract.ts:176` speaks adapter `mkdir` in the repo's own idiom
+    (`main.ts:177`/`192`/`251`/`327`); the laundered casts at `main.ts:36` and `tesseract.ts:82`/`102`
+    go to the real adapter surface; the fixtures mirror that surface so a fake cannot drift from it again.
+  - **Observable contract owed at the surface** (fresh install, smoke vault only): the vendor seam reaches
+    `install done`, the completion guard reports `11/11 present` with `core/` and `langs/` made before any
+    write, the carrier carries zero `directoryExists` TypeErrors, and the convert legs become reachable.
+    Absent assets on a fresh install stop reading as the normal state and read as a verdict row.
+  - **Gate standing in front:** packet → machine line (`typecheck` exit 0 + chain GREEN with the mirrored
+    fixture) → release act awaits Dan's word → smoke consumes that tag and returns PASS/FAIL rows. The
+    dependency graph itself lives in Restart Ledger §31, stated once there — pointer only here.
+- **Retired wording (2026-12-15):** "smoke rerun consumes the next test release shipping the repair" is
+  retired as a pairing artifact, not law. It predicts an act nobody authorized and implies causation the
+  release line does not have: the smoke's input is the tag, so an unrepaired tree earns the same stall —
+  observed across `0.1.0-test.2` → `0.1.0-test.3`, same throw, zero movement. Dockets name the obligation,
+  the contract, and the gate; they never book a future act. Docket HD14/HD15 grew dated addenda pointing here.
+- The same verb family is the shape Bragi's `ensureModels` folder beat needs (`Bragi/src` greps zero for
+  `mkdir`/`createFolder`) — pointer only: Bragi grows its own leg, in its own ruling home.
 
 ---
 

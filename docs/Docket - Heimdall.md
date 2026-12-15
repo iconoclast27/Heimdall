@@ -56,6 +56,9 @@ and the design doc's dated updates — rows point, they do not restate. Build de
   suspects warn at detect (`Notice` + bounded `vendor-suspect` beat) and get refreshed; fixture `hd-f15` anchored
   at its number (chain now 15, `package.json:11`). Ruling lives in the design doc, dated update 2026-12-15.
   Uninstall removal of vendor territory stays open; smoke rerun consumes the next test release shipping the repair.
+  **Dated addendum 2026-12-15:** the closing clause is retired wording — retired in the design doc's dated design
+  act 2026-12-15 ("Retired wording"), and the dependency graph itself lives in Restart Ledger §31, stated once there.
+  The verdict and the open sub-item (uninstall removal) stand unchanged.
 - **HD15 — Release `0.1.0-test.2` smoke: FAILED (2026-12-14).** The load/queue/vendor beats grew (HD13 trace honest);
   install-time vendor completion died at the folder guard: `TypeError: l.vault.adapter.directoryExists is not a function`,
   thrown from `installAssets` inside the `onload` chain — failing expression `src/engines/tesseract.ts:126` (the adapter
@@ -71,6 +74,11 @@ and the design doc's dated updates — rows point, they do not restate. Build de
   shape stays honest. Either way owed: strip the laundered cast (`main.ts:36`, `tesseract.ts:82`/`102`) to the real
   surface and mirror it in the fixtures so fakes cannot drift from the real API again. Smoke rerun consumes the next
   test release shipping the repair — release acts await Dan's word.
+  **Dated addendum 2026-12-15:** that closing sentence is retired wording (pairing artifact, not law) — see the design
+  doc's dated design act 2026-12-15, "Retired wording"; the dependency graph lives in Restart Ledger §31. The row also
+  carries two stale citations: the failing-site pin `tesseract.ts:126` has drifted (measured at HEAD: `engines/tesseract.ts:176`),
+  and the carrier `/home/danf/Projects/Heimdall failure.md` was mined and deleted, so its carrier pointer is dangling.
+  The verdict itself stands.
   **Status 2026-12-15: leg shape RULED (Dan's word, verbatim: "OK this time log my choice b, and make sure the item
   is clearly open.").** Shape **(b) adapter family** chosen over (a) Vault family; the ruling with the measured d.ts
   surfaces beside the fork lives in the design doc's dated design act 2026-12-15 "vendor folder guard: adapter
