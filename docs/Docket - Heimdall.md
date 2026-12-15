@@ -78,3 +78,15 @@ Ruling: design doc
   no pins authored in source, no fixture re-anchored, no release act. Next word owed authorizes the packet
   (guard at `engines/tesseract.ts:176` — HD15's `:126` pin has drifted, cast strip, fixture mirror), then commit/push
   and the release act each await their own word.
+
+- **HD17 — Settings UI — Models section (force re-vendor/revendor): OPEN (2026-12-15), Dan's word owed on the packet.**
+  Similar section to Bragi's Models section (docs/Docket - Bragi.md rows B7/B11; Bragi `src/main.ts` `revendor` +
+  settings tab "Models — re-vendor" heading/toggles/button): a Models section in the settings tab that re-vendors
+  selected vendored assets — Tesseract core/worker/langs + ORT/core pair under `models/` (`engines/tesseract.ts`
+  `pluginDir`/`tessCorePath`/`tessLangPath`/`tessWorkerPath`, `EXPECTED_SIZES`/`isAssetIntact`, `installAssets`) —
+  fresh bytes from the declared URLs, re-verify the whole declared set after, loud COMPLETE/INCOMPLETE verdict.
+  Shape is owed: `tesseract.ts` per-asset declared set + select-then-refresh leg, settings-tab toggles + button
+  (`main.ts` HeimdallSettingsTab), `adapter.writeBinary` overwrite path, `adapter.exists` re-verify + verdict.
+  Ruling lives in the design doc (dated act); this row points. Smoke rerun consumes the next test release shipping
+  the repair — release acts await Dan's word. **Status 2026-12-15:** row authored (Dan's word) — no pins authored,
+  no fixture re-anchored, no release act. Next word owed authorizes the packet.

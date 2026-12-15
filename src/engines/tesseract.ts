@@ -78,8 +78,10 @@ export function assetPath(app: { vault: { adapter: { read: (path: string) => Pro
 
 // Install-time vendor (Dan's ruled 2026-12-12): if vendored assets are missing, download +
 // write them into the plugin dir. The plugin operates normally locally after install.
+// The real adapter surface (DataAdapter in the shipped d.ts): exists / readBinary /
+// writeBinary / mkdir — no directoryExists/createFolder, which the adapter does not carry.
 export interface InstallAssetsArgs {
-    app: { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; readBinary: (p: string) => Promise<ArrayBuffer>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void>; directoryExists: (p: string) => Promise<boolean>; createFolder: (p: string) => Promise<void> } } };
+    app: { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; readBinary: (p: string) => Promise<ArrayBuffer>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void>; mkdir: (p: string) => Promise<void> } } };
 }
 
 // ── vendor integrity (HD14, 2026-12-15) ─────────────────────────────────────────────
@@ -173,7 +175,7 @@ export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ in
     trace("vendor", `vendored set needs ${missing.length}/${expected.length} assets (${suspect.length} refresh) — installing`);
 
     for (const dir of [coreDir, langsDir]) {
-        if (!(await app.vault.adapter.directoryExists(dir))) await app.vault.adapter.createFolder(dir);
+        try { await app.vault.adapter.mkdir(dir); } catch { /* existing dir — tolerate */ }
     }
 
     const downloaded: string[] = [];

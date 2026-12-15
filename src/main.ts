@@ -33,7 +33,7 @@ export default class Heimdall extends Plugin {
         trace("load", `settings normalized; queue loaded (${this.queue.length} jobs)`);
         this.addSettingTab(new HeimdallSettingsTab(this.app, this));
         try {
-            const result = await installAssets(this.app as unknown as { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; readBinary: (p: string) => Promise<ArrayBuffer>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void>; directoryExists: (p: string) => Promise<boolean>; createFolder: (p: string) => Promise<void> } } });
+            const result = await installAssets(this.app as unknown as { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; readBinary: (p: string) => Promise<ArrayBuffer>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void>; mkdir: (p: string) => Promise<void> } } });
             if (result.suspect.length > 0) new Notice(`Heimdall: ${result.suspect.length} vendored asset(s) corrupt or stale (detected) — refreshed: ${result.suspect.join(", ")}`);
             if (result.downloaded.length > 0) new Notice(`Heimdall: vendored install assets (${result.downloaded.length} files)`);
         } catch (e) { new Notice("Heimdall: install-time vendored assets unavailable — offline-local install not completed"); trace("vendor", `install failed: ${String(e).slice(0, 140)}`); console.error(e); }
