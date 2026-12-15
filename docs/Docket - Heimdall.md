@@ -1,4 +1,4 @@
-# Docket — Heimdall (what is open and ruled; rows HD1–HD16)
+# Docket — Heimdall (what is open and ruled; rows HD1–HD18)
 
 Per-repo docket (repo home: `docs/`). Rulings live in this repo's ruling documents — `Heimdall/docs/decisions/adr-01.md` (gates G-1–G-5)
 and `Heimdall/docs/Heimdall — Document Conversion Design Doc.md` dated acts — rows point, they do not restate. Build detail:
@@ -90,3 +90,15 @@ Ruling: design doc
   Ruling lives in the design doc (dated act); this row points. Smoke rerun consumes the next test release shipping
   the repair — release acts await Dan's word. **Status 2026-12-15:** row authored (Dan's word) — no pins authored,
   no fixture re-anchored, no release act. Next word owed authorizes the packet.
+
+- **HD18 — Context-menu-only PDF conversion: OPEN (2026-12-15), Dan's word.** Ruling: the PDF conversion path is the
+  context-menu shape only (Dan's word, verbatim: "Let's go with B only for now."). `convert-pdf-to-note` stays
+  note-targeted — `activeFilePath()` (`src/main.ts:132–138`) reads the MarkdownView leaf only, so the palette
+  command cannot recognize a PDF (same gap the smoke log exhibits: `Notes/Autism hidden in plain sight - latimes.pdf`
+  and `effective-practice-v3.pdf` open as PDF views, active target not given). PDF conversion lives in the
+  `file-menu` / `files-menu` events (`src/main.ts:98–128`): PDF file-menu item "Convert to vault note", folder
+  menu "Convert all PDFs in this folder", multi-select files-menu "Convert N PDFs to notes". Shape stays open:
+  no active-leaf PDF recognition authored (option a, convert-pdf-to-note PDF-leaf recognition — not authorized,
+  deferred), no pins, no fixture re-anchor, no release act. The row notes the gap only; the design doc dated act
+  carries the ruling — pointer only here. Next word owed authorizes the packet.
+  **Status 2026-12-15:** row authored (Dan's word) — the choice is logged, the packet is not.

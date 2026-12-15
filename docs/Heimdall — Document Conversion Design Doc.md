@@ -385,3 +385,28 @@ Local inference hosts already on the desk — Ollama, Strata (local, non-Ollama)
 ## Appendix B: Lineage
 
 This doc consolidates the post-Bragi design discussions: role split (Bragi = speech, Heimdall = eyes, naming settled before either doc), standalone scope (no sibling API), engine fitness and density routing (the context-physics ruling), idle-window operation, local-capability doctrine with protocol-neutral alternates, the seven-stage pipeline with named devils, interaction surfaces, confidence-marking UX (highlight, ruled), harvested-image embeds (ruled), page separators (ruled), queue persistence from day one (ruled), corpus-driven milestone order (ruled: mostly pure scans), and VLM dispatch as a gated exploratory milestone (ruled: might be needed). supersedes nothing — first edition.
+
+---
+
+## Dated design act 2026-12-15 — context-menu-only PDF conversion (docket HD18)
+
+- **Dan's word, verbatim (2026-12-15):** "Let's go with B only for now." Logged as this act.
+  **HD18 stays OPEN** — the choice is logged, the packet is not.
+- **Measured surface:** `activeFilePath()` (`src/main.ts:132–138`) returns a path only for a
+  `MarkdownView` leaf — a PDF open leaf reads `null`, so the palette command
+  `convert-pdf-to-note` (`src/main.ts:83–97`) reports "No PDF open — open a PDF to convert."
+  even with a PDF live. The PDF conversion path lives in the `file-menu` / `files-menu` events
+  (`src/main.ts:98–128`): the PDF file-menu item "Convert to vault note", the folder menu
+  "Convert all PDFs in this folder", and the multi-select files-menu "Convert N PDFs to notes".
+- **Why an act:** the fork was ruleable only once the surfaces were beside it. Option a
+  (active-leaf PDF recognition in `convert-pdf-to-note`) is deferred — not authorized, no pins,
+  no fixture re-anchor, no release act. The item's own teeth:
+  - **Obligation:** the context-menu shape carries the PDF target; no active-leaf PDF recognition.
+  - **Observable contract owed at the surface (fresh install, smoke vault only):** open a PDF,
+    right-click it → "Convert to vault note" → note in `Conversions/` with `pdfjs` text layer;
+    a folder menu on a PDFs folder → "Convert all PDFs in this folder" → one note per PDF.
+  - **Gate standing in front:** packet → machine line → release act awaits Dan's word → smoke
+    consumes that tag and returns PASS/FAIL rows. The dependency graph lives in Restart Ledger §31.
+- **Retired wording (2026-12-15):** the closing "smoke rerun consumes the next test release"
+  pattern stays retired — docket HD18 carries the obligation, the contract, and the gate, not a
+  future act.
