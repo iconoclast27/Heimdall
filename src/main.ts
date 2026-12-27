@@ -2,7 +2,7 @@
 // born-digital conversion path end-to-end (palette + file-explorer menus).
 // Heimdall reports what he sees — no interpretation, no verb that explains.
 import { App, Menu, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, TAbstractFile, MarkdownView } from "obsidian";
-import { defaultSettings, normalizeSettings, type HeimdallSettings } from "./settings";
+import { defaultSettings, normalizeSettings, parseOcrCandidateLines, type HeimdallSettings } from "./settings";
 import { parseQueue, serializeQueue, pendingJobs, resumePlan, appendCheckpoint } from "./queue/state";
 import { openPdf, pageText, type TextItem } from "./engines/pdfjs";
 import { buildConvertedNote } from "./pipeline/convert";
@@ -17,7 +17,7 @@ import { ladderFor, firstHealthy } from "./engines/failover";
 import { sanityCheck, reRouteOnLie, expectedChars } from "./dispatch/sanity";
 import { markLowConfidence, dehyphenate, ligatureClean } from "./pipeline/postprocess";
 import { interleave, embedPath } from "./assembly/harvest";
-import { renderPage, canvasGrayscale, bootstrapTesseract, sendVlm, canvasBase64, canvasPngBytes } from "./engines/ocr-runtime";
+import { renderPage, canvasGrayscale, bootstrapTesseractReal, recognizeTesseract, canvasPngDataUrl, sendVlm, canvasBase64, canvasPngBytes } from "./engines/ocr-runtime";
 
 import { scaleFor } from "./pipeline/rasterize";
 import type { Job, PageResult, EngineId, ContentClass } from "./core/types";
@@ -25,6 +25,9 @@ import type { Job, PageResult, EngineId, ContentClass } from "./core/types";
 export default class Heimdall extends Plugin {
     settings: HeimdallSettings = defaultSettings();
     queue: Job[] = [];
+    // Measured at load from the vendor install (intact-vs-suspect, not bare presence):
+    // each shipped pack reads installed-or-not-installed, never a silent half-state (S4.2).
+    langPackState: Array<{ id: string; intact: boolean }> = [];
 
     async onload() {
         trace("load", "begin");
@@ -36,6 +39,7 @@ export default class Heimdall extends Plugin {
             const result = await installAssets(this.app as unknown as { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; readBinary: (p: string) => Promise<ArrayBuffer>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void>; mkdir: (p: string) => Promise<void> } } });
             if (result.suspect.length > 0) new Notice(`Heimdall: ${result.suspect.length} vendored asset(s) corrupt or stale (detected) — refreshed: ${result.suspect.join(", ")}`);
             if (result.downloaded.length > 0) new Notice(`Heimdall: vendored install assets (${result.downloaded.length} files)`);
+            this.langPackState = ["eng-fast", "eng-best"].map(id => ({ id, intact: result.intact.includes(`langs/${id}.traineddata`) }));
         } catch (e) { new Notice("Heimdall: install-time vendored assets unavailable — offline-local install not completed"); trace("vendor", `install failed: ${String(e).slice(0, 140)}`); console.error(e); }
         this.addCommand({
             id: "show-conversion-log",
@@ -216,7 +220,7 @@ export default class Heimdall extends Plugin {
                         enginesTried.push("vlm");
                         const floor = await this.floorTesseract(this.app as unknown as { vault: { configDir: string; adapter: { readBinary: (p: string) => Promise<ArrayBuffer> } } }, p, className, canvas, settings);
                         pages.push(floor);
-                        console.log(logLine({ page: p, contentClass: className, engines: ["vlm", "tesseract-best"], medianConf: 70, words: pages[p - 1].words, elapsedMs: Date.now() - start }));
+                        console.log(logLine({ page: p, contentClass: className, engines: ["vlm", floor.engine], medianConf: floor.medianConf, words: floor.words, elapsedMs: Date.now() - start }));
                         continue;
                     }
                     const textOut = ligatureClean(dehyphenate(replyText));
@@ -263,28 +267,28 @@ export default class Heimdall extends Plugin {
     }
 
 
-    // M2 tesseract floor retry — runtime legs; loud degrade honestly
+    // M2 tesseract floor retry — real spawn legs (HD14 amendment 2026-12-27):
+    // text and medianConf are the worker's own numbers — nothing is faked here anymore.
     async floorTesseract(app: { vault: { configDir: string; adapter: { readBinary: (p: string) => Promise<ArrayBuffer> } } },
                         page: number, className: ContentClass, canvas: HTMLCanvasElement,
                         settings: HeimdallSettings): Promise<PageResult> {
-        const tess = await bootstrapTesseract(app, "eng-best", className === "sparse" ? 6 : 3);
+        const tess = await bootstrapTesseractReal(app, "eng-best", className === "sparse" ? 6 : 3);
         if (tess === null) {
-            new Notice(`Heimdall: p${page} — tesseract bootstrap unverified in repo`);
-            const text = "";
-            return { page, text, engine: "pdfjs" as EngineId, escalations: [], medianConf: null, words: 0 };
-        }
-        try {
-            const raw = await tess.recognize(canvas);
-            const textOut = ligatureClean(dehyphenate(raw));
-            const wordsCount = textOut.trim().split(/\s+/).filter(Boolean).length;
-            const marked = settings.confidenceMarking ? markLowConfidence(textOut.split(/\s+/).filter(Boolean).map(w => ({ word: w, conf: 70 })), settings.confidenceThreshold) : textOut;
-            const escalated = escalateProbe("tesseract-fast", 70, settings.confidenceThreshold, false);
-            const finalEngine: EngineId = escalated.final === "tesseract-best" ? "tesseract-best" : "tesseract-fast";
-            return { page, text: marked, engine: finalEngine, escalations: escalated.escalations as EngineId[], medianConf: 70, words: wordsCount };
-        } catch (e) {
-            new Notice(`Heimdall: p${page} — tesseract floor unavailable (${e})`);
+            new Notice(`Heimdall: p${page} — tesseract worker unavailable (spawn failed)`);
             return { page, text: "", engine: "pdfjs" as EngineId, escalations: [], medianConf: null, words: 0 };
         }
+        const recog = await recognizeTesseract(tess.worker, canvasPngDataUrl(canvas));
+        if (recog === null) {
+            new Notice(`Heimdall: p${page} — tesseract recognize failed`);
+            return { page, text: "", engine: "pdfjs" as EngineId, escalations: [], medianConf: null, words: 0 };
+        }
+        const conf = Math.round(recog.confidence);
+        const textOut = ligatureClean(dehyphenate(recog.text));
+        const wordsCount = textOut.trim().split(/\s+/).filter(Boolean).length;
+        const marked = settings.confidenceMarking ? markLowConfidence(textOut.split(/\s+/).filter(Boolean).map(w => ({ word: w, conf })), settings.confidenceThreshold) : textOut;
+        const escalated = escalateProbe("tesseract-best", conf, settings.confidenceThreshold, false);
+        const finalEngine: EngineId = escalated.final === "tesseract-fast" ? "tesseract-fast" : "tesseract-best";
+        return { page, text: marked, engine: finalEngine, escalations: escalated.escalations as EngineId[], medianConf: conf, words: wordsCount };
     }
     async convertFolder(folder: TFolder): Promise<void> {
         const settings = this.settings;
@@ -433,9 +437,12 @@ class HeimdallSettingsTab extends PluginSettingTab {
             }));
 
         new Setting(containerEl)
-            .setName("Language packs")
-            .setDesc(`Installed: ${s.langs.join(", ")}. Shipped set is eng-fast + eng-best (adr-01); missing languages read "not installed", never "broken".`)
-            .addText(t => t.setValue(s.langs.join(", ")).setDisabled(true));
+            .setName("Language packs — shipped set state")
+            .setDesc("eng-fast + eng-best (adr-01): each shipped pack reads installed or not installed — measured against the declared content pins at load, never a silent half-state.")
+            .addText(t => t.setValue(
+                this.plugin.langPackState.map(p => `${p.id} — ${p.intact ? "installed" : "not installed"}`).join(", ")
+                || "not verified — vendored install incomplete",
+            ).setDisabled(true));
 
         new Setting(containerEl)
             .setName("Strip confidence marks — hotkey")
@@ -445,8 +452,12 @@ class HeimdallSettingsTab extends PluginSettingTab {
             }));
 
         new Setting(containerEl)
-            .setName("Endpoint candidates")
-            .setDesc("External OCR/VLM candidates (OpenAI-compatible, local doors) arrive with M3 — settings schema already carries the ordered ladder.")
-            .addText(t => t.setValue(String(s.candidates.length)).setDisabled(true));
+            .setName("Endpoint candidates (ordered ladder)")
+            .setDesc("One per line: kind endpoint model — kind is vlm or ocr-server (OpenAI-compatible doors); first healthy candidate wins the route, the tesseract floor stays local (Blueprint §5.2). Malformed lines are dropped per field, never a throw.")
+            .addTextArea(t => t.setValue(
+                s.candidates.map(c => `${c.kind} ${c.endpoint} ${c.model}`).join("\n"),
+            ).onChange(async v => {
+                await this.plugin.updateSettings({ candidates: parseOcrCandidateLines(v) });
+            }));
     }
 }

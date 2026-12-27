@@ -56,6 +56,16 @@ Ruling: design doc
   **Dated addendum 2026-12-15:** the closing clause is retired wording — retired in the design doc's dated design
   act 2026-12-15 ("Retired wording"), and the dependency graph itself lives in Restart Ledger §31, stated once there.
   The verdict and the open sub-item (uninstall removal) stand unchanged.
+  **Dated addendum 2026-12-27 (packet landed, released `0.1.0-test.5`):** the 2026-12-15 pins were the wrong receipt FORM —
+  jsdelivr HEAD `content-length` is the BROTLI transfer size, so every correctly installed asset read suspect forever:
+  the refresh rewrote identical bytes, detect kept flagging, and a `Notice` fired on every Obsidian start (the smoke storm).
+  Pins re-anchored at hd-f15's number by full-GET raw receipts, cross-checked byte-for-byte against the npm tarball
+  contents in `node_modules`; declared set grown 4→6 core pairs (the shipped worker's feature-probe picks relaxedsimd on
+  Chromium ≥91, Electron included). Same packet put the real tesseract spawn legs in place of the GNDN facade
+  (`engines/ocr-runtime.ts`, mechanism measured in the shipped worker bytes — blob = core-loader + worker text, inline
+  Lang bytes, PSM via `setParameters`), the language-packs row reading per-pack installed/not-installed, and the editable
+  endpoint-candidates ladder (`parseOcrCandidateLines`, hd-f17) — the S4.2/S6.1 smoke rows were ahead of the shipped
+  shape. Uninstall removal stays open. Smoke rerun consumes `0.1.0-test.5`.
 
 - **HD15 — Release `0.1.0-test.2` smoke: FAILED (2026-12-14).** The load/queue/vendor beats grew (HD13 trace honest);
 

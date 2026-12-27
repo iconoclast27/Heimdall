@@ -143,3 +143,7 @@ vendor/
 langs/
 # Built bundle (release output, not committed)
 main.js
+
+# Smoke carriers (Dan's word 2026-12-26): repo-root test schedule/report pair — gitignored by design.
+Heimdall Test Schedule.md
+Heimdall Test Report.md

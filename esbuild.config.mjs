@@ -18,6 +18,18 @@ const pdfWorkerText = {
     },
 };
 
+const tesseractBrowserOnly = {
+    name: "tesseract-browser-only",
+    setup(build) {
+        // tesseract.js `main` (src/index.js) is the NODE entry: top-level requires of
+        // worker_threads/fs/node-fetch would die at bundle init inside Obsidian. Types stay
+        // the package-root d.ts (tsc resolves src/index.d.ts via the types field); esbuild
+        // gets the webpack BROWSER build instead — measured 2026-12-27: zero node legs in
+        // dist/tesseract.min.js, blob+importScripts spawn legs present.
+        build.onResolve({ filter: /^tesseract\.js$/ }, () => ({ path: `${process.cwd()}/node_modules/tesseract.js/dist/tesseract.min.js` }));
+    },
+};
+
 const context = await esbuild.context({
     entryPoints: ["src/main.ts"],
     bundle: true,
@@ -25,7 +37,7 @@ const context = await esbuild.context({
     target: "es2022",
     platform: "browser",
     external: ["obsidian", "crypto", "fs", "path", "os", "module", "node:*", "http", "https", "stream", "url", "buffer", "util", "zlib", "net", "tls", "dns", "querystring", "events", "string_decoder"],
-    plugins: [pdfWorkerText],
+    plugins: [pdfWorkerText, tesseractBrowserOnly],
     outfile: "main.js",
     sourcemap: prod ? false : "inline",
     minify: prod,

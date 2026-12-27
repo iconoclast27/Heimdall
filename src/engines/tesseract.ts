@@ -84,23 +84,34 @@ export interface InstallAssetsArgs {
     app: { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; readBinary: (p: string) => Promise<ArrayBuffer>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void>; mkdir: (p: string) => Promise<void> } } };
 }
 
-// ── vendor integrity (HD14, 2026-12-15) ─────────────────────────────────────────────
+// ── vendor integrity (HD14, re-anchored 2026-12-27) ────────────────────────────────
 // Intactness is content, not presence alone: an existing-but-corrupt asset must read
 // suspect, get a user warning at detect, and be refreshed. The pins are receipts, not
-// recalls — sizes measured 2026-12-15 by HEAD against the pinned CDN URLs (tesseract.js@7.0.0,
-// tesseract.js-core@7.0.0, tessdata_fast/tessdata_best master); the wasm magic is the format
-// header (00 61 73 6d 01 00 00 00), verified locally with WebAssembly.validate the same day.
+// recalls — and the receipt FORM was the trap: the 2026-12-15 HEAD content-lengths against
+// the jsdelivr URLs are BROTLI-COMPRESSED sizes (jsdelivr serves npm artifacts compressed;
+// HEAD reports the transfer size), so every installed asset read suspect forever — the
+// toast storm the smoke showed on every Obsidian start. Re-anchored 2026-12-27 by FULL
+// GET (fetch decompresses): raw byte lengths against the same pinned URLs, cross-checked
+// byte-for-byte against the npm tarball contents in node_modules (identical sizes). The
+// langs pins (GitHub raw, never compressed) were already raw receipts — unchanged.
+// The declared set grew from 4 to 6 core pairs: the shipped worker.min.js feature-probe
+// (measured in the vendored bytes) picks relaxedsimd variants on Chromium ≥91 — Electron
+// included — so the completion guard must carry what the loader might pick.
 
 export const EXPECTED_SIZES: Record<string, number> = {
-    "worker.min.js": 27550,
-    "core/tesseract-core.wasm.js": 1350497,
-    "core/tesseract-core.wasm": 1009410,
-    "core/tesseract-core-simd.wasm.js": 1351222,
-    "core/tesseract-core-simd.wasm": 1010276,
-    "core/tesseract-core-lstm.wasm.js": 1121324,
-    "core/tesseract-core-lstm.wasm": 823197,
-    "core/tesseract-core-simd-lstm.wasm.js": 1121440,
-    "core/tesseract-core-simd-lstm.wasm": 823493,
+    "worker.min.js": 111307,
+    "core/tesseract-core.wasm.js": 4687944,
+    "core/tesseract-core.wasm": 3449168,
+    "core/tesseract-core-simd.wasm.js": 4690932,
+    "core/tesseract-core-simd.wasm": 3451410,
+    "core/tesseract-core-relaxedsimd.wasm.js": 4697227,
+    "core/tesseract-core-relaxedsimd.wasm": 3456075,
+    "core/tesseract-core-lstm.wasm.js": 3896484,
+    "core/tesseract-core-lstm.wasm": 2855361,
+    "core/tesseract-core-simd-lstm.wasm.js": 3899472,
+    "core/tesseract-core-simd-lstm.wasm": 2857601,
+    "core/tesseract-core-relaxedsimd-lstm.wasm.js": 3905767,
+    "core/tesseract-core-relaxedsimd-lstm.wasm": 2862266,
     "langs/eng-fast.traineddata": 4113088,
     "langs/eng-best.traineddata": 15400601,
 };
@@ -126,18 +137,23 @@ async function fetchBinary(url: string): Promise<ArrayBuffer> {
     return await res.arrayBuffer();
 }
 
-// 4 worker core pairs (wasm.js + wasm) — browser loader picks by SIMD/relaxed-SIMD/LSTM.
+// 6 worker core pairs (wasm.js + wasm) — the shipped worker.min.js feature-probe picks
+// by SIMD/relaxed-SIMD/LSTM (measured 2026-12-27 in the vendored bytes: relaxedsimd variants
+// are in its pick list); the declared set carries all six so the completion guard covers
+// every file the loader can ask for.
 const CORE_PAIRS: Array<{ wasmJs: string; wasm: string }> = [
     { wasmJs: "tesseract-core.wasm.js", wasm: "tesseract-core.wasm" },
     { wasmJs: "tesseract-core-simd.wasm.js", wasm: "tesseract-core-simd.wasm" },
+    { wasmJs: "tesseract-core-relaxedsimd.wasm.js", wasm: "tesseract-core-relaxedsimd.wasm" },
     { wasmJs: "tesseract-core-lstm.wasm.js", wasm: "tesseract-core-lstm.wasm" },
     { wasmJs: "tesseract-core-simd-lstm.wasm.js", wasm: "tesseract-core-simd-lstm.wasm" },
+    { wasmJs: "tesseract-core-relaxedsimd-lstm.wasm.js", wasm: "tesseract-core-relaxedsimd-lstm.wasm" },
 ];
 
 // Completion guard (diagnosed 2026-12-13): installed means the WHOLE vendored set, not worker-only —
 // a partial vendor (worker present, core/langs absent) is incomplete and gets completed, never skipped.
 // Folder territory is made before the writes: adapter.writeBinary refuses to write into a missing folder.
-export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ installed: boolean; downloaded: string[]; suspect: string[] }> {
+export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ installed: boolean; downloaded: string[]; suspect: string[]; intact: string[] }> {
     const base = pluginDir(app.vault.configDir);
     const coreDir = `${base}/core`;
     const langsDir = `${base}/langs`;
@@ -152,16 +168,19 @@ export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ in
 
     const missing: Array<[string, string]> = [];
     const suspect: string[] = [];
+    const intact: string[] = [];
     for (const [path, url] of expected) {
         if (await app.vault.adapter.exists(path)) {
             const rel = path.slice(base.length + 1);
-            let intact = false;
+            let ok = false;
             try {
-                intact = isAssetIntact(rel, new Uint8Array(await app.vault.adapter.readBinary(path)));
-            } catch { intact = false; }
-            if (!intact) {
+                ok = isAssetIntact(rel, new Uint8Array(await app.vault.adapter.readBinary(path)));
+            } catch { ok = false; }
+            if (!ok) {
                 suspect.push(rel);
                 missing.push([path, url]);
+            } else {
+                intact.push(rel);
             }
             continue;
         }
@@ -169,7 +188,7 @@ export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ in
     }
     if (missing.length === 0) {
         trace("vendor", `vendored set complete (${expected.length} assets present, all intact)`);
-        return { installed: true, downloaded: [], suspect };
+        return { installed: true, downloaded: [], suspect, intact };
     }
     if (suspect.length > 0) trace("vendor-suspect", `corrupt/stale present assets: ${suspect.join(", ")} — refreshing`);
     trace("vendor", `vendored set needs ${missing.length}/${expected.length} assets (${suspect.length} refresh) — installing`);
@@ -184,7 +203,7 @@ export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ in
         downloaded.push(path.slice(base.length + 1));
     }
     trace("vendor", `install complete: ${downloaded.length} assets written`);
-    return { installed: true, downloaded, suspect };
+    return { installed: true, downloaded, suspect, intact };
 }
 
 // ── runtime worker bootstrap (unverified in repo; whole-shape smoke territory) ──────────

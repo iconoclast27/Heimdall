@@ -48,6 +48,19 @@ const bool = (v: unknown, fallback: boolean): boolean =>
 const clamp = (v: unknown, lo: number, hi: number, fallback: number): number =>
     typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fallback;
 
+// Settings-tab ladder lines (S6.1 tooth): one candidate per line, `kind endpoint model`.
+// Per-field degrade (Bragi b-f01 law): a malformed line drops that candidate — never a throw,
+// never a silent half-apply. Order IS the ladder order (Blueprint §5.2).
+export function parseOcrCandidateLines(raw: string): OcrCandidate[] {
+    return raw.split("\n")
+        .map((line) => {
+            const parts = line.trim().split(/\s+/);
+            if (parts.length !== 3) return null;
+            return normalizeCandidate({ kind: parts[0], endpoint: parts[1], model: parts[2] });
+        })
+        .filter((c): c is OcrCandidate => c !== null);
+}
+
 function normalizeCandidate(v: unknown): OcrCandidate | null {
     if (typeof v !== "object" || v === null) return null;
     const c = v as Record<string, unknown>;

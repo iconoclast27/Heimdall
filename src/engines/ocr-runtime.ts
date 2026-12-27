@@ -14,8 +14,12 @@ import { sanityCheck, reRouteOnLie, expectedChars } from "../dispatch/sanity";
 import { buildChatRequest, passesVlmGate, VERBATIM_PROMPT, denseRowFit, imageTokens } from "../engines/vlm";
 import { ladderFor, firstHealthy, healthProbeUrl, healthCacheValid } from "../engines/failover";
 import { logLine, jobLog } from "../core/log";
+import { trace } from "../core/trace";
 import { pageText, type TextItem } from "../engines/pdfjs";
 import { interleave, embedPath, sortPlacements } from "../assembly/harvest";
+
+import tesseractBrowser from "tesseract.js";
+import { simd, relaxedSimd } from "wasm-feature-detect";
 
 // Render a page via pdfjs into a canvas — scale = targetDPI/72. Smoke territory.
 export async function renderPage(
@@ -53,31 +57,101 @@ export function preprocessGrayscale(pixels: Uint8Array, _width: number, _height:
     return contrastNormalize(pixels);
 }
 
-// Tesseract floor: runtime worker spawn — in place, degraded honestly if it cannot complete.
-// Blob URL containing the vendored worker text (importScripts not needed); the worker then
-// loads core via self.location.href which is the blob URL. Unverified in repo; fires at smoke.
-export async function bootstrapTesseract(
+// ── tesseract floor: REAL spawn legs (HD14 amendment 2026-12-27) ────────────────
+// The old facade formed a blob, returned a recognize that only threw, and let the
+// floor report a faked conf 70 — GNDN that gated nothing. Replaced by the real legs.
+// Mechanism measured in the shipped bytes (the vendored worker.min.js + the package's
+// shipped src/ and dist/ artifacts), not recalled:
+//  • Runtime artifact = tesseract.js dist/tesseract.min.js (the webpack BROWSER build:
+//    measured 0 hits of worker_threads/fs/node-fetch in it, while the src/index.js entry
+//    carries node legs whose top-level requires would die at bundle init in Obsidian).
+//  • Worker script = vendored core-loader text PREPENDED to the vendored worker.min.js
+//    text in ONE blob. The worker's own init guard (measured: `case 0: if (void 0 !==
+//    <global>.TesseractCore) → skip load`) skips importScripts when the core loader's
+//    single top-level `var TesseractCore` already sits in the worker-scope globals; the
+//    loader carries its wasm base64-inline → zero net reads, zero importScripts.
+//  • Variant pick mirrors the shipped worker's own probe (wasm-feature-detect): relaxed
+//    SIMD → simd → plain, LSTM-only core for OEM.LSTM_ONLY (= 1, measured).
+//  • Language data = inline Lang bytes ({ code, data }) through the worker's inline
+//    branch (measured): the file:// fetch branch dies under fetch(), which is http(s)-only.
+//    The bytes are the vendor guard's own attested set — same reads, same integrity.
+//  • Image input = PNG data-URL string (ImageLike): cross-context postMessage cannot
+//    structurally clone a main-world canvas.
+//  • PSM rides worker.setParameters — WorkerParams.tessedit_pageseg_mode (shipped index.d.ts).
+// Live workers cached per (configDir|lang|psm): the OCR loop runs them page after page.
+interface TesseractWorkerShaped {
+    setParameters: (params: Record<string, string>) => Promise<unknown>;
+    recognize: (image: string, options?: unknown, output?: unknown, jobId?: string) => Promise<{ data: { text: string; confidence: number } }>;
+    terminate: () => Promise<unknown>;
+}
+
+const tesseractCreateWorker = (tesseractBrowser as { createWorker: (langs: string | string[] | Array<{ code: string; data: Uint8Array }>, oem: number, options: Record<string, unknown>) => Promise<TesseractWorkerShaped> }).createWorker;
+const tesseractWorkerCache = new Map<string, TesseractWorkerShaped>();
+
+async function pickCoreWasmJsName(): Promise<string> {
+    const lstm = true; // OEM.LSTM_ONLY (measured constant 1) pairs with the -lstm core builds
+    if (await relaxedSimd()) return "tesseract-core-relaxedsimd-lstm.wasm.js";
+    if (await simd()) return "tesseract-core-simd-lstm.wasm.js";
+    return "tesseract-core-lstm.wasm.js";
+}
+
+// Bootstrap the worker: spawn once per (lang, psm), set params, cache. null = unavailable
+// (loud, never silent): the floor caller reports the page honestly.
+export async function bootstrapTesseractReal(
     app: { vault: { configDir: string; adapter: { readBinary: (p: string) => Promise<ArrayBuffer> } } },
     langId: "eng-fast" | "eng-best",
-    _psm: 3 | 6 = 3,
-): Promise<{ recognize: (image: HTMLCanvasElement | string) => Promise<string> } | null> {
+    psm: 3 | 6 = 3,
+): Promise<{ worker: TesseractWorkerShaped } | null> {
+    const key = `${app.vault.configDir}|${langId}|${psm}`;
+    const cached = tesseractWorkerCache.get(key);
+    if (cached) return { worker: cached };
     try {
-        const configDir = app.vault.configDir;
-        const workerPath = `${configDir}/plugins/heimdall/worker.min.js`;
-        const workerText = await app.vault.adapter.readBinary(workerPath).then((buf) => new TextDecoder().decode(buf));
-        const blob = new Blob([workerText], { type: "application/javascript" });
-        const workerUrl = URL.createObjectURL(blob);
-        console.warn("tesseract bootstrap: worker blob URL formed — spawn is the whole-shape smoke leg");
-        // Return a facade that honestly reports the spawn can't complete, and degrades loudly.
-        return {
-            recognize: async () => {
-                throw new Error("tesseract worker not spawned in this session — spawn is the whole-shape smoke leg");
+        const base = `${app.vault.configDir}/plugins/heimdall`;
+        const coreText = new TextDecoder().decode(await app.vault.adapter.readBinary(`${base}/core/${await pickCoreWasmJsName()}`));
+        const workerText = new TextDecoder().decode(await app.vault.adapter.readBinary(`${base}/worker.min.js`));
+        const traineddata = new Uint8Array(await app.vault.adapter.readBinary(`${base}/langs/${langId}.traineddata`));
+        const blobUrl = URL.createObjectURL(new Blob([`${coreText}\n${workerText}`], { type: "application/javascript" }));
+        const worker = await tesseractCreateWorker(
+            [{ code: "eng", data: traineddata }],
+            1, // OEM.LSTM_ONLY — measured from the shipped constants/OEM.js
+            {
+                workerPath: blobUrl,
+                workerBlobURL: false, // WE hand the whole program; no importScripts wrapper
+                corePath: blobUrl,    // unused when TesseractCore is pre-inlined (guard skips it)
+                langPath: blobUrl,    // unused: inline Lang bytes ride the message
+                cacheMethod: "refresh", // no IndexedDB cache reads in the plugin flow
+                gzip: false,          // traineddata is raw on disk, not .gz (measured magic)
             },
-        };
+        );
+        await worker.setParameters({ tessedit_pageseg_mode: psm === 6 ? "6" : "3" });
+        tesseractWorkerCache.set(key, worker);
+        trace("ocr", `tesseract worker spawned (lang ${langId}, psm ${psm})`);
+        return { worker };
     } catch (e) {
-        console.warn("tesseract bootstrap unavailable:", e);
+        console.error("tesseract bootstrap failed:", e);
         return null;
     }
+}
+
+// One recognize call: PNG data URL in, real text + real confidence out (medianConf's
+// truth source — no more faked 70). null = leg failed, caller degrades loudly.
+export async function recognizeTesseract(
+    worker: TesseractWorkerShaped,
+    imageDataUrl: string,
+): Promise<{ text: string; confidence: number } | null> {
+    try {
+        const result = await worker.recognize(imageDataUrl);
+        return { text: result.data.text, confidence: result.data.confidence };
+    } catch (e) {
+        console.error("tesseract recognize failed:", e);
+        return null;
+    }
+}
+
+// Canvas → PNG data URL (ImageLike for the worker; toDataURL is the same canvas read
+// canvasPngBytes already relies on).
+export function canvasPngDataUrl(canvas: HTMLCanvasElement): string {
+    return canvas.toDataURL("image/png");
 }
 
 // Runtime VLM send (M3): image_url base64 part + verbatim prompt. Smoke territory.
