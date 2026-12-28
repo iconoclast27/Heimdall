@@ -76,12 +76,36 @@ export function assetPath(app: { vault: { adapter: { read: (path: string) => Pro
     return path;
 }
 
-// Install-time vendor (Dan's ruled 2026-12-12): if vendored assets are missing, download +
-// write them into the plugin dir. The plugin operates normally locally after install.
 // The real adapter surface (DataAdapter in the shipped d.ts): exists / readBinary /
 // writeBinary / mkdir — no directoryExists/createFolder, which the adapter does not carry.
-export interface InstallAssetsArgs {
-    app: { vault: { configDir: string; adapter: { exists: (p: string) => Promise<boolean>; readBinary: (p: string) => Promise<ArrayBuffer>; writeBinary: (p: string, d: ArrayBuffer) => Promise<void>; mkdir: (p: string) => Promise<void> } } };
+// HD16 (2026-12-28 packet): the vault-shaped parameter IS the shipped surface — Vault
+// declares configDir and adapter: DataAdapter, so `installAssets(this.app.vault)` needs
+// no laundered `as unknown as` cast at the call site; fixtures mirror this same shape.
+export interface VendorVault {
+    configDir: string;
+    adapter: {
+        exists: (p: string) => Promise<boolean>;
+        readBinary: (p: string) => Promise<ArrayBuffer>;
+        writeBinary: (p: string, d: ArrayBuffer) => Promise<void>;
+        mkdir: (p: string) => Promise<void>;
+        remove: (p: string) => Promise<void>;
+        rmdir: (p: string, recursive: boolean) => Promise<void>;
+    };
+}
+
+// Declared set as ONE source of truth (path under the plugin dir ↔ pinned URL): install-time
+// vendor, the re-vendor leg, and the completion guard all read this same table.
+export function declaredAssets(base: string): Array<[path: string, url: string]> {
+    const coreDir = `${base}/core`;
+    const langsDir = `${base}/langs`;
+    const out: Array<[string, string]> = [[`${base}/worker.min.js`, "https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/worker.min.js"]];
+    for (const pair of CORE_PAIRS) {
+        out.push([`${coreDir}/${pair.wasmJs}`, `https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0/${pair.wasmJs}`]);
+        out.push([`${coreDir}/${pair.wasm}`, `https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0/${pair.wasm}`]);
+    }
+    out.push([`${langsDir}/eng-fast.traineddata`, "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/master/eng.traineddata"]);
+    out.push([`${langsDir}/eng-best.traineddata`, "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/master/eng.traineddata"]);
+    return out;
 }
 
 // ── vendor integrity (HD14, re-anchored 2026-12-27) ────────────────────────────────
@@ -153,28 +177,19 @@ const CORE_PAIRS: Array<{ wasmJs: string; wasm: string }> = [
 // Completion guard (diagnosed 2026-12-13): installed means the WHOLE vendored set, not worker-only —
 // a partial vendor (worker present, core/langs absent) is incomplete and gets completed, never skipped.
 // Folder territory is made before the writes: adapter.writeBinary refuses to write into a missing folder.
-export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ installed: boolean; downloaded: string[]; suspect: string[]; intact: string[] }> {
-    const base = pluginDir(app.vault.configDir);
-    const coreDir = `${base}/core`;
-    const langsDir = `${base}/langs`;
-
-    const expected: Array<[string, string]> = [[`${base}/worker.min.js`, "https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/worker.min.js"]];
-    for (const pair of CORE_PAIRS) {
-        expected.push([`${coreDir}/${pair.wasmJs}`, `https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0/${pair.wasmJs}`]);
-        expected.push([`${coreDir}/${pair.wasm}`, `https://cdn.jsdelivr.net/npm/tesseract.js-core@7.0.0/${pair.wasm}`]);
-    }
-    expected.push([`${langsDir}/eng-fast.traineddata`, "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/master/eng.traineddata"]);
-    expected.push([`${langsDir}/eng-best.traineddata`, "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/master/eng.traineddata"]);
+export async function installAssets(vault: VendorVault): Promise<{ installed: boolean; downloaded: string[]; suspect: string[]; intact: string[] }> {
+    const base = pluginDir(vault.configDir);
+    const expected = declaredAssets(base);
 
     const missing: Array<[string, string]> = [];
     const suspect: string[] = [];
     const intact: string[] = [];
     for (const [path, url] of expected) {
-        if (await app.vault.adapter.exists(path)) {
+        if (await vault.adapter.exists(path)) {
             const rel = path.slice(base.length + 1);
             let ok = false;
             try {
-                ok = isAssetIntact(rel, new Uint8Array(await app.vault.adapter.readBinary(path)));
+                ok = isAssetIntact(rel, new Uint8Array(await vault.adapter.readBinary(path)));
             } catch { ok = false; }
             if (!ok) {
                 suspect.push(rel);
@@ -193,17 +208,77 @@ export async function installAssets(app: InstallAssetsArgs["app"]): Promise<{ in
     if (suspect.length > 0) trace("vendor-suspect", `corrupt/stale present assets: ${suspect.join(", ")} — refreshing`);
     trace("vendor", `vendored set needs ${missing.length}/${expected.length} assets (${suspect.length} refresh) — installing`);
 
-    for (const dir of [coreDir, langsDir]) {
-        try { await app.vault.adapter.mkdir(dir); } catch { /* existing dir — tolerate */ }
+    for (const dir of [`${base}/core`, `${base}/langs`]) {
+        try { await vault.adapter.mkdir(dir); } catch { /* existing dir — tolerate */ }
     }
 
     const downloaded: string[] = [];
     for (const [path, url] of missing) {
-        await app.vault.adapter.writeBinary(path, await fetchBinary(url));
+        await vault.adapter.writeBinary(path, await fetchBinary(url));
         downloaded.push(path.slice(base.length + 1));
     }
     trace("vendor", `install complete: ${downloaded.length} assets written`);
     return { installed: true, downloaded, suspect, intact };
+}
+
+// HD17 (2026-12-28 packet): select-then-refresh. The settings tab marks groups; this leg
+// overwrites the selected groups' declared paths with fresh bytes from the SAME declared
+// table the install guard reads, then re-verifies the WHOLE declared set (completion-guard
+// law) and returns the loud verdict — COMPLETE only when nothing is missing or suspect.
+export async function revendorAssets(vault: VendorVault, groups: Array<"worker" | "core" | "langs">): Promise<{ refreshed: string[]; missing: string[]; suspect: string[]; complete: boolean }> {
+    const base = pluginDir(vault.configDir);
+    const groupOf = (rel: string): "worker" | "core" | "langs" =>
+        rel.startsWith("core/") ? "core" : rel.startsWith("langs/") ? "langs" : "worker";
+    const expected = declaredAssets(base);
+    for (const dir of [`${base}/core`, `${base}/langs`]) {
+        try { await vault.adapter.mkdir(dir); } catch { /* existing dir — tolerate */ }
+    }
+    const refreshed: string[] = [];
+    for (const [path, url] of expected) {
+        const rel = path.slice(base.length + 1);
+        if (!groups.includes(groupOf(rel))) continue;
+        await vault.adapter.writeBinary(path, await fetchBinary(url));
+        refreshed.push(rel);
+    }
+    const missing: string[] = [];
+    const suspect: string[] = [];
+    for (const [path] of expected) {
+        const rel = path.slice(base.length + 1);
+        if (await vault.adapter.exists(path)) {
+            let ok = false;
+            try {
+                ok = isAssetIntact(rel, new Uint8Array(await vault.adapter.readBinary(path)));
+            } catch { ok = false; }
+            if (!ok) suspect.push(rel);
+        } else {
+            missing.push(rel);
+        }
+    }
+    const complete = missing.length === 0 && suspect.length === 0;
+    trace("revendor", `${refreshed.length} refreshed; complete=${complete} (missing ${missing.length}, suspect ${suspect.length})`);
+    return { refreshed, missing, suspect, complete };
+}
+
+// HD14 (2026-12-28 packet): uninstall removal, other half. The shipped d.ts carries NO onUninstall
+// lifecycle hook (measured: zero hits in obsidian.d.ts), so an auto-remove at unload would fire on
+// plugin reload and vault close too — wrong. The honest carrier is the explicit palette command;
+// this leg removes the declared set over the SAME table install/re-vendor read — declared paths
+// only, never a directory sweep — then rmdirs the two owned folders recursively.
+export async function uninstallVendored(vault: VendorVault): Promise<{ removed: string[]; failed: string[] }> {
+    const base = pluginDir(vault.configDir);
+    const removed: string[] = [];
+    const failed: string[] = [];
+    for (const [path] of declaredAssets(base)) {
+        try {
+            await vault.adapter.remove(path);
+            removed.push(path.slice(base.length + 1));
+        } catch { failed.push(path.slice(base.length + 1)); }
+    }
+    for (const dir of [`${base}/core`, `${base}/langs`]) {
+        try { await vault.adapter.rmdir(dir, true); } catch { /* already gone — tolerate */ }
+    }
+    trace("uninstall", `${removed.length} removed (${failed.length} failed) — declared set only, no directory sweep`);
+    return { removed, failed };
 }
 
 // ── runtime worker bootstrap (unverified in repo; whole-shape smoke territory) ──────────

@@ -15,6 +15,7 @@ export interface HeimdallSettings {
     pasteDropOcr: boolean;                // clipboard autonomy defaults off
     langs: string[];                      // installed pack ids
     stripMarksHotkey: string;             // optional slot, default unset (adr-01 item 5)
+    revendor: { worker: boolean; core: boolean; langs: boolean }; // HD17: select-then-refresh groups
 }
 
 export function defaultSettings(): HeimdallSettings {
@@ -31,6 +32,7 @@ export function defaultSettings(): HeimdallSettings {
         pasteDropOcr: false,
         langs: ["eng-fast", "eng-best"],
         stripMarksHotkey: "",
+        revendor: { worker: false, core: false, langs: false },
     };
 }
 
@@ -99,6 +101,12 @@ export function normalizeSettings(raw: unknown): HeimdallSettings {
         pasteDropOcr: bool(r.pasteDropOcr, d.pasteDropOcr),
         langs: langs.length > 0 ? langs : d.langs,
         stripMarksHotkey: typeof r.stripMarksHotkey === "string" ? r.stripMarksHotkey : "",
+        // Per-field degrade: a missing/garbled group falls to false (nothing selected), never a throw.
+        revendor: {
+            worker: typeof r.revendor === "object" && r.revendor !== null ? bool((r.revendor as Record<string, unknown>).worker, false) : false,
+            core: typeof r.revendor === "object" && r.revendor !== null ? bool((r.revendor as Record<string, unknown>).core, false) : false,
+            langs: typeof r.revendor === "object" && r.revendor !== null ? bool((r.revendor as Record<string, unknown>).langs, false) : false,
+        },
     };
 }
 
